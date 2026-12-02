@@ -2,7 +2,7 @@
 
 `stable` désigne la dernière version qu'on accepte de montrer. On ne commit pas dessus. On ne la fait avancer qu'en fast-forward vers un tag déjà posé sur `main`.
 
-La version courante livrée est `v0.8.0`. Les tags `v0.7.0`, `v0.6.0`, `v0.5.1`, `v0.5.0`, `v0.4.1`, `v0.4.0` et `v0.3.0-mvp-epure` restent en place.
+La version courante livrée est `v0.9.0-beta.1` (consolidation du 2 décembre 2026, tag `v0.9.0-beta.1`). L'ancienne `main` v0.8.0 reste sous le tag `v0.8.0` et sous `backup/main-v0.8-pre-consolidation`. Les tags `v0.8.0`, `v0.7.0`, `v0.6.0`, `v0.5.1`, `v0.5.0`, `v0.4.1`, `v0.4.0` et `v0.3.0-mvp-epure` restent en place.
 
 Le tunnel public n'est pas une version. Il sert le dossier `dist` de la machine du moment et peut s'arrêter. Le fichier `ambux-vX.Y.Z.html` et le tag git restent.
 

@@ -2,6 +2,20 @@
 
 Le tag git est la référence. Les jalons d'avant `v0.3.0-mvp-epure` n'ont pas été tagués : ils restent dans l'historique de `main`.
 
+## v0.9.0-beta.1 — 2026-12-02
+
+Consolidation. La pile de branches `feat/*` jamais fusionnée (`refonte-lot1` à `priorite-aller-retour`) entre dans `main`, avec les deux branches restées à côté. `main` correspond désormais à la version déployée sur Netlify, plus l'export avec en-tête et la journée aléatoire. Pas de serveur. Pas de nouvelle fonctionnalité écrite pour l'occasion.
+
+- Habillage Tekiyo : accueil plein écran, jetons sombres, planning Gantt rhabillé, fiche de détail, coque verre.
+- Gantt : glisser-déposer iOS, fantôme sur le créneau aimanté, saisie clavier, retour animé, glisser sans repeinte à chaque image.
+- Bêta publique : mode entreprise, ville de géocodage, reprise du brouillon, sauvegarde `.ambux.json`, pages légales (brouillon), canal d'avis, assistant d'import, mode privé du routage.
+- Planning : l'aller arrive au rendez-vous, le retour peut attendre, un long retard de retour ne s'achète pas avec quelques kilomètres. Carte : nom, motif, prise en charge et dépose.
+- Export (`feat/beta-b7-export`) : en-tête société, date et dépôt sur les CSV, Excel et impressions.
+- Journée aléatoire (`feat/journee-aleatoire`) : `?seed=…&missions=…&intensite=…` ouvre une journée rejouable avec contraintes (absences, pannes, garage). Sans graine dans l'adresse, la reprise du dernier brouillon reste prioritaire.
+- Fusions : `playwright.config.ts` (les deux listes de tests du lot iPhone) et l'écran de démarrage (`GameProvider` : graine d'abord, brouillon sinon). Le Gantt garde les classes Tekiyo et ajoute les lignes et blocs d'absence.
+- Version : `package.json` passait de 0.8.0 (tag) à 1.0.0, et l'application affichait `0.9.0-alpha.3-b9`. Les deux disent maintenant 0.9.0-beta.1.
+- À faire avant une vraie bêta : adresse d'avis (`VITE_FEEDBACK_EMAIL` ou `VITE_FEEDBACK_URL`), mentions légales à compléter, repli SPA (`_redirects`).
+
 ## v0.9.0-alpha.3-b7 — 2026-11-06
 
 Branche `feat/beta-b7-export`, ouverte depuis `feat/beta-b9-ton-landing`. Export du planning finalisé. Pas de tag. Pas de serveur. Pas d'envoi vers Lomaco.
