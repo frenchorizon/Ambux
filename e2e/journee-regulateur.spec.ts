@@ -9,6 +9,7 @@ import {
   mealWindows,
   minutes,
   openMenu,
+  clickAction,
   openPlanning,
   shiftSpans,
   touch,
@@ -190,26 +191,26 @@ test("Gantt : tap, 5 minutes, véhicule, refus, annuler, à placer", async ({ pa
   const sample = (await bars(page)).find((item) => item.posture === "assis") ?? (await bars(page))[0]!;
   await center(page, sample.id);
   await page.locator(`[data-transport-id="${sample.id}"]`).click();
-  await expect(page.locator("[data-pickup-times]")).toContainText(/Prise en charge \d{2}:\d{2} · prévue \d{2}:\d{2}/);
-  await expect(page.getByText(/RDV \d{2}:\d{2}/)).toBeVisible();
-  const shown = await page.locator("[data-pickup-times]").innerText();
-  const planned = shown.match(/prévue (\d{2}:\d{2})/)?.[1];
+  await expect(page.locator("[data-pickup-times]")).toContainText(/^Prise en charge \d{2}:\d{2}$/);
+  await expect(page.locator("[data-patient-rdv]")).toContainText(/(RDV|Sortie) \d{2}:\d{2}/);
+  const shown = await page.locator("[data-patient-rdv]").innerText();
+  const planned = shown.match(/(?:RDV|Sortie) (\d{2}:\d{2})/)?.[1];
   expect(planned).toBe(clock(sample.appointment));
 
   const moved = await nudgeFive(page);
   expect(moved.after % 5).toBe(0);
   expect(moved.after).toBeGreaterThan(moved.before);
   expect(moved.after - moved.before).toBeLessThanOrEqual(15);
-  await page.getByRole("button", { name: "Annuler" }).click();
+  await clickAction(page, "Annuler");
   expect((await barById(page, moved.id)).depart).toBe(moved.before);
-  await page.getByRole("button", { name: "Rétablir" }).click();
+  await clickAction(page, "Rétablir");
   expect((await barById(page, moved.id)).depart).toBe(moved.after);
   await page.keyboard.press("Control+z");
   expect((await barById(page, moved.id)).depart).toBe(moved.before);
 
   const changed = await changeVehicle(page);
   expect(changed.after).not.toBe(changed.before);
-  await page.getByRole("button", { name: "Annuler" }).click();
+  await clickAction(page, "Annuler");
 
   const allonge = (await bars(page)).find((item) => item.posture === "allonge");
   const vsl = (await bars(page)).find((item) => item.vehicle === "vsl");
@@ -259,9 +260,9 @@ test("séries, date, reprise du lendemain et brouillon", async ({ page }) => {
   await goTimeline(page);
   await page.getByLabel("Date de mission").fill("2026-10-19");
   await expect(page.getByLabel("Date de mission")).toHaveValue("2026-10-19");
-  await page.getByRole("button", { name: "Annuler" }).click();
+  await clickAction(page, "Annuler");
   await expect(page.getByLabel("Date de mission")).toHaveValue("2026-10-16");
-  await page.getByRole("button", { name: "Rétablir" }).click();
+  await clickAction(page, "Rétablir");
   await expect(page.getByLabel("Date de mission")).toHaveValue("2026-10-19");
 
   await openMenu(page, "Demande de demain");
@@ -285,11 +286,6 @@ test("le brouillon survit au rechargement", async ({ page }) => {
   await expect(page.getByText(/QA-181-ZZ est en ligne/)).toBeVisible();
   await page.waitForFunction(() => localStorage.getItem("ambux-drafts-v1")?.includes("QA-181-ZZ") === true);
   await page.reload();
-  await page.goto("/#demo");
-  await page
-    .getByRole("button", { name: /courses/ })
-    .first()
-    .click();
   await expect(page.getByLabel("Date de mission")).toHaveValue("2026-10-18");
   await openMenu(page, "Véhicules");
   await expect
@@ -340,7 +336,8 @@ test("CSV et feuille de route Lomaco IMPRESSION_STD", async ({ page }) => {
     .map((line) => line.split(";")[mealIndex] ?? "")
     .filter((cell) => /\d{2}:\d{2}-\d{2}:\d{2}/.test(cell));
   expect(mealCells.length).toBeGreaterThan(0);
-  await page.getByRole("button", { name: "Fermer" }).click();
+  const closeExport = page.getByRole("dialog").getByRole("button", { name: "Fermer", exact: true });
+  if (await closeExport.isVisible()) await closeExport.click();
 
   await page.evaluate(() => {
     const native = window.open.bind(window);
@@ -396,13 +393,14 @@ test("carte sans clé, mode sombre et routage coupé", async ({ page }, testInfo
   expect(darkSrc).not.toMatch(/apikey|cartocdn/i);
 
   if (testInfo.project.name === "desktop") {
+    await page.getByRole("button", { name: "Retour à l'accueil" }).click();
     await page.goto("/");
     await page.route("https://tile.openstreetmap.org/**", (route) => route.abort());
     const seen: string[] = [];
     page.on("request", (request) => {
       if (/openstreetmap/.test(request.url())) seen.push(request.url());
     });
-    await page.getByRole("button", { name: "Planning en 1 clic" }).first().click();
+    await page.getByRole("button", { name: "Voir l'exemple" }).first().click();
     await page.getByRole("button", { name: "Ouvrir le planning" }).click();
     await page.getByRole("button", { name: "Carte" }).click();
     await expect
@@ -415,6 +413,7 @@ test("carte sans clé, mode sombre et routage coupé", async ({ page }, testInfo
 test("OSRM muet : bandeau et tracés estimés", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("ambux.routing", "estimate"));
   await openPlanning(page);
+  await page.getByRole("button", { name: "Autres actions" }).click();
   await expect(page.getByText("Routage dégradé")).toBeVisible();
   await page.getByRole("button", { name: "Carte" }).click();
   await expect(page.getByText("Tracés estimés")).toBeVisible();
@@ -434,6 +433,7 @@ test("les données sont dans Réglages", async ({ page }, testInfo) => {
 test("journée chargée : plus de 80 courses", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/");
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Bêta" }).click();
   await page.getByRole("button", { name: "Journée chargée" }).click();
   const about = await page.getByText(/Environ \d+ transports/).innerText();
   const demand = Number(about.match(/(\d+)/)?.[1]);
@@ -516,7 +516,7 @@ async function nudgeFive(page: Page): Promise<{ id: string; before: number; afte
     seen.push(`${before}->${after}`);
     if (after === before) continue;
     if (after % 5 === 0 && after > before && after - before <= 15) return { id: candidate.id, before, after };
-    await page.getByRole("button", { name: "Annuler" }).click();
+    await clickAction(page, "Annuler");
   }
   throw new Error(`aucune course n'est restée sur la grille de 5 minutes (${seen.join(", ")})`);
 }

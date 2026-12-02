@@ -1,28 +1,36 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { useClock, useData } from "../../game/context";
-import { displayedDepart, snap5, visualParts, type Leg } from "../../game/schedule";
+import { displayedDepart, isReturnKind, returnDelayMin, snap5, visualParts, type Leg } from "../../game/schedule";
 import { DAY_END, DAY_START, type Crew, type Transport } from "../../game/types";
 import { deviationLabel, formatKm, formatMin, kindLabel, personName, postureLabel } from "../../lib/format";
 import { mealIssue } from "../../game/breaks";
 import { useNarrow } from "../../lib/useMedia";
 import { cn } from "../../lib/utils";
-import type { DragState } from "./drag";
+import { blockAriaLabel, isKeyboardDrag, noteDrag, refusalMotif, type DragState } from "./drag";
 
 export function GanttBoard({
   drag,
   pendingId,
+  returningId,
   pxPerMin,
   query,
   onStart,
+  dragNodeRef,
 }: {
   drag: DragState | null;
   pendingId: string | null;
+  returningId: string | null;
   pxPerMin: number;
   query: string;
   onStart: (transportId: string, event: PointerEvent<HTMLElement>) => void;
+  dragNodeRef: { current: HTMLButtonElement | null };
 }) {
   const data = useData();
   const { nowMin } = useClock();
+  // Après le commit : StrictMode rappelle le corps sans peindre, on ne le compte pas.
+  useEffect(() => {
+    noteDrag("board");
+  });
   const narrow = useNarrow();
   const label = narrow ? 104 : 156;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -51,6 +59,13 @@ export function GanttBoard({
     };
   }, []);
 
+  const dragLive = useRef(drag);
+  dragLive.current = drag;
+  const onTip = useCallback((next: { x: number; y: number; transportId: string } | null) => {
+    if (dragLive.current) return;
+    setTip(next);
+  }, []);
+
   const tipTransport = tip ? data.transportById.get(tip.transportId) : undefined;
   const tipLeg = tipTransport
     ? [...data.schedules.values()]
@@ -58,25 +73,27 @@ export function GanttBoard({
         .find((leg) => leg.transportId === tipTransport.id)
     : undefined;
 
+  const showNow = nowMin > DAY_START && nowMin < DAY_END;
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-white">
+    <div className="da-gantt relative flex h-full min-h-0 flex-col">
       <div ref={scrollRef} className="gantt-scroll min-h-0 flex-1 overflow-auto">
         <div className="relative" style={{ width: label + width }}>
-          <div className="sticky top-0 z-30 flex border-b border-line bg-white">
+          <div className="da-gantt-head sticky top-0 z-30 flex">
             <div
-              className="sticky left-0 z-40 flex items-end border-r border-line bg-white px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted"
+              data-crew-column=""
+              className="da-gantt-crewhead sticky left-0 z-40 flex items-end px-2 pb-2 text-[13px] font-medium text-muted"
               style={{ width: label }}
             >
               Équipage
             </div>
-            <div className="relative h-9" style={{ width }}>
+            <div className="relative h-8" style={{ width }}>
               {hours().map((hour) => (
                 <div
                   key={hour}
-                  className="absolute top-0 flex h-full items-end border-l border-line/80 pb-1 pl-1 text-[11px] font-semibold text-muted"
+                  className="da-hour absolute top-0 flex h-full items-end pb-1 pl-1 text-[13px] text-muted"
                   style={{ left: (hour * 60 - DAY_START) * pxPerMin }}
                 >
-                  {String(hour).padStart(2, "0")} h
+                  {String(hour).padStart(2, "0")}h
                 </div>
               ))}
             </div>
@@ -93,25 +110,27 @@ export function GanttBoard({
                 query={query}
                 drag={drag}
                 pendingId={pendingId}
+                returningId={returningId}
+                ownsDrag={Boolean(
+                  drag?.transportId &&
+                  data.schedules.get(crew.id)?.legs.some((leg) => leg.transportId === drag.transportId),
+                )}
+                dragNodeRef={dragNodeRef}
                 onStart={onStart}
-                onTip={(next) => setTip(next)}
+                onTip={onTip}
               />
             ))}
-          {data.live && (
+          {showNow && (
             <div
-              className="pointer-events-none absolute bottom-0 z-20 w-px bg-rose-500"
-              style={{ left: label + (nowMin - DAY_START) * pxPerMin, top: 36 }}
-            >
-              <span className="absolute -left-5 top-0 rounded bg-rose-500 px-1 py-0.5 text-[10px] font-bold text-white">
-                {formatMin(nowMin, "floor")}
-              </span>
-            </div>
+              className="gantt-now pointer-events-none absolute bottom-0 z-20"
+              style={{ left: label + (nowMin - DAY_START) * pxPerMin, top: 32 }}
+            />
           )}
         </div>
       </div>
-      {tip && tipTransport && !drag?.moved && !narrow && (
+      {tip && tipTransport && !drag?.moved && !narrow && tip.transportId !== data.selectedId && (
         <div
-          className="pointer-events-none fixed z-[60] w-64 rounded-xl border border-line bg-white p-3 text-xs shadow-xl"
+          className="pointer-events-none fixed z-[60] w-64 rounded-xl border border-line bg-card p-3 text-xs shadow-xl"
           style={{
             left: Math.min(tip.x + 12, window.innerWidth - 280),
             top: Math.min(tip.y + 12, window.innerHeight - 180),
@@ -124,17 +143,7 @@ export function GanttBoard({
   );
 }
 
-function CrewRow({
-  crew,
-  width,
-  label,
-  pxPerMin,
-  query,
-  drag,
-  pendingId,
-  onStart,
-  onTip,
-}: {
+type CrewRowProps = {
   crew: Crew;
   width: number;
   label: number;
@@ -142,12 +151,58 @@ function CrewRow({
   query: string;
   drag: DragState | null;
   pendingId: string | null;
+  returningId: string | null;
+  ownsDrag: boolean;
+  dragNodeRef: { current: HTMLButtonElement | null };
   onStart: (transportId: string, event: PointerEvent<HTMLElement>) => void;
   onTip: (tip: { x: number; y: number; transportId: string } | null) => void;
-}) {
+};
+
+function sameCrewRow(prev: CrewRowProps, next: CrewRowProps): boolean {
+  if (prev.crew !== next.crew) return false;
+  if (prev.width !== next.width || prev.label !== next.label || prev.pxPerMin !== next.pxPerMin) return false;
+  if (prev.query !== next.query || prev.pendingId !== next.pendingId || prev.returningId !== next.returningId) {
+    return false;
+  }
+  if (prev.onStart !== next.onStart || prev.onTip !== next.onTip || prev.dragNodeRef !== next.dragNodeRef) return false;
+  if (prev.ownsDrag !== next.ownsDrag) return false;
+  return sameRowDrag(prev.crew.id, prev.drag, next.drag, prev.ownsDrag);
+}
+
+function sameRowDrag(crewId: string, prev: DragState | null, next: DragState | null, owns: boolean): boolean {
+  if (owns && ((prev?.moved ?? false) !== (next?.moved ?? false) || prev?.transportId !== next?.transportId))
+    return false;
+  const prevHot = Boolean(prev?.moved && prev.hoverCrewId === crewId);
+  const nextHot = Boolean(next?.moved && next.hoverCrewId === crewId);
+  if (prevHot !== nextHot) return false;
+  if (!prevHot && !nextHot) return true;
+  return prev?.previewKey === next?.previewKey && Boolean(prev?.preview?.ok) === Boolean(next?.preview?.ok);
+}
+
+const CREW_TINTS = ["#8ec5f0", "#9fd8b0", "#e3c48a", "#c4b4e6", "#e7b7c8", "#8fd0c8"];
+
+const CrewRow = memo(function CrewRow({
+  crew,
+  width,
+  label,
+  pxPerMin,
+  query,
+  drag,
+  pendingId,
+  returningId,
+  dragNodeRef,
+  onStart,
+  onTip,
+}: CrewRowProps) {
   const { schedules, blocks, transports, selectedId, patientById, rules } = useData();
+  useEffect(() => {
+    noteDrag("row");
+  });
   const schedule = schedules.get(crew.id);
   const crewBlocks = blocks.filter((block) => block.crewId === crew.id);
+  const offBlock = crewBlocks.find((block) => block.kind === "absence" || block.kind === "panne");
+  const motif = offBlock?.label || crew.tag;
+  const rowOff = offBlock != null && offBlock.startMin <= crew.shiftStart + 5 && offBlock.endMin >= crew.shiftEnd - 5;
   const meal = crewBlocks.find((block) => block.kind === "repas");
   const mealWarn = mealIssue(meal, rules);
   const needle = query.trim().toLowerCase();
@@ -161,47 +216,51 @@ function CrewRow({
   if (needle && legs.length === 0) return null;
   const hot = drag?.hoverCrewId === crew.id;
   const bad = hot && drag.preview && !drag.preview.ok;
-  const rowH = label < 120 ? 76 : 64;
-  const barH = label < 120 ? 44 : 34;
+  const rowH = label < 120 ? 72 : 80;
+  const barH = label < 120 ? 44 : 36;
   const barTop = Math.round((rowH - barH) / 2);
   const family = crew.driver.split(" ").slice(-1)[0] ?? crew.driver;
+  const tint = CREW_TINTS[Math.abs(hashHue(crew.id)) % CREW_TINTS.length] ?? CREW_TINTS[0];
   return (
-    <div className="flex border-b border-line">
+    <div className={cn("da-gantt-row flex", rowOff && "gantt-row-off")} data-constraint={motif || undefined}>
       <div
-        className="sticky left-0 z-20 flex items-center gap-1.5 border-r border-line bg-white px-1.5"
+        className="da-gantt-crew sticky left-0 z-20 flex items-center gap-2 px-2"
         style={{ width: label, height: rowH }}
-        title={`${crew.driver}${crew.mate ? ` · ${crew.mate}` : ""} · ${formatMin(crew.shiftStart)}–${formatMin(crew.shiftEnd)}`}
+        title={`${crew.driver}${crew.mate ? ` · ${crew.mate}` : ""} · ${formatMin(crew.shiftStart)}–${formatMin(crew.shiftEnd)}${motif ? ` · ${motif}` : ""}`}
       >
-        <span className="h-8 w-1 shrink-0 rounded-full" style={{ background: crew.color }} />
+        <span className="da-crew-edge" style={{ background: tint }} />
         <span className="min-w-0">
-          <span className="block truncate text-[13px] font-semibold leading-tight">{crew.code}</span>
-          <span className="block truncate text-[11px] leading-tight text-ink">{family}</span>
-          {mealWarn && <span className="block truncate text-[10px] text-amber-800">{mealWarn}</span>}
+          <span className="block truncate text-[13px] leading-tight text-muted">{crew.code}</span>
+          <span className="da-crew-family block truncate text-[13px] leading-tight">{family}</span>
+          {motif && <span className="block truncate text-[13px] text-muted">{motif}</span>}
+          {mealWarn && !rowOff && <span className="block truncate text-[13px] text-muted">{mealWarn}</span>}
         </span>
       </div>
       <div
         data-track
         data-crew-id={crew.id}
         data-vehicle={crew.vehicleType}
-        className={cn("relative", hot && !bad && "bg-emerald-50/70", bad && "bg-rose-50")}
+        className={cn("relative", hot && !bad && "bg-teal/15", bad && "bg-alert-soft")}
         style={{ width, height: rowH }}
       >
         {hours().map((hour) => (
           <div
             key={hour}
-            className="absolute inset-y-0 border-l border-line/70"
+            className="da-gridline absolute inset-y-0"
             style={{ left: (hour * 60 - DAY_START) * pxPerMin }}
           />
         ))}
         {crewBlocks.map((block) => (
           <div
             key={block.id}
-            title={block.kind === "repas" ? "Pause repas obligatoire" : block.label}
+            title={block.kind === "repas" && block.label === "Repas" ? "Pause repas obligatoire" : block.label}
             className={cn(
-              "absolute flex items-center overflow-hidden rounded-md px-1 text-[10px] font-semibold",
+              "absolute flex items-center overflow-hidden rounded-md px-1 text-[13px] font-semibold",
               block.kind === "repas"
-                ? "border border-amber-500 bg-amber-100 text-amber-950"
-                : "border border-dashed border-slate-400 bg-slate-200/90 text-slate-700",
+                ? "da-repas"
+                : block.kind === "absence" || block.kind === "panne"
+                  ? "gantt-hatch border border-dashed border-line"
+                  : "da-gap",
             )}
             style={{
               top: barTop,
@@ -216,13 +275,13 @@ function CrewRow({
         {schedule && schedule.returnKm > 0.2 && (
           <div
             title={`Retour dépôt à vide · ${formatKm(schedule.returnKm, 1)}`}
-            className="seg-deadhead absolute overflow-hidden rounded-md border border-slate-300"
+            className="seg-deadhead absolute overflow-hidden rounded-md border border-line"
             style={{
               top: barTop,
               height: barH,
               left: (schedule.returnStart - DAY_START) * pxPerMin,
               width: Math.max(8, (schedule.returnEnd - schedule.returnStart) * pxPerMin),
-              backgroundColor: "#dbe4ee",
+              backgroundColor: "var(--color-ice)",
             }}
           />
         )}
@@ -236,40 +295,59 @@ function CrewRow({
           const bar = Math.max(5, span * pxPerMin);
           const selected = selectedId === transport.id;
           const dragging = drag?.transportId === transport.id;
+          const keyboard = isKeyboardDrag(drag) && drag.transportId === transport.id;
           const pending = pendingId === transport.id && !dragging;
-          const off = Math.abs(leg.deviationMin) >= 5;
+          const returning = returningId === transport.id;
+          const delay = returnDelayMin(transport, leg.arrivePickup);
+          const returnAlert = delay >= rules.returnAlertMin;
+          const anomaly = Boolean(
+            leg.conflict || leg.incompatible || returnAlert || (!isReturnKind(transport.kind) && leg.lateMin >= 1),
+          );
           const parts = visualParts(leg);
           const name = patient?.lastName.toUpperCase() ?? "Course";
+          const patientLabel = patient ? personName(patient) : "Patient";
           return (
             <span key={leg.transportId} className="contents">
               <button
                 type="button"
+                role="button"
                 draggable={false}
+                title={patientLabel}
+                aria-label={`${blockAriaLabel(patientLabel, formatMin(shownDepart), crew.code)}${returnAlert ? ". Attention, beaucoup de retard" : ""}`}
+                aria-pressed={keyboard ? true : undefined}
+                data-keyboard={keyboard ? "1" : undefined}
                 className={cn(
-                  "gantt-block absolute rounded-md border border-black/15 text-left text-[11px] font-semibold text-white shadow-sm",
+                  "gantt-block absolute rounded-md border border-black/15 text-left text-[13px] font-semibold text-white shadow-sm",
                   pending && "gantt-pending",
                   dragging && "gantt-dragging",
-                  leg.conflict || leg.incompatible
-                    ? "ring-2 ring-rose-600"
-                    : leg.lateMin >= 1
-                      ? "ring-2 ring-amber-500"
-                      : "",
-                  selected && "outline outline-2 outline-offset-1 outline-navy",
+                  keyboard && "gantt-key",
+                  returning && "gantt-returning",
+                  selected && "is-selected",
+                  anomaly && "has-anomaly",
                 )}
+                ref={
+                  dragging
+                    ? (node) => {
+                        dragNodeRef.current = node;
+                      }
+                    : undefined
+                }
                 style={{
                   left,
                   width: bar,
                   top: barTop,
                   height: barH,
-                  background: "color-mix(in srgb, var(--crew) 16%, transparent)",
-                  ["--crew" as string]: crew.color,
-                  transform: dragging ? `translate(${drag.dx}px, ${drag.dy}px) scale(1.045)` : undefined,
+                  ["--crew" as string]: tint,
+                  ["--crew-edge" as string]: tint,
                   zIndex: dragging ? 25 : undefined,
                 }}
                 data-armed={dragging && !drag.moved ? "1" : undefined}
+                data-return={returning ? "1" : undefined}
                 onContextMenu={(event) => event.preventDefault()}
                 onDragStart={(event) => event.preventDefault()}
                 data-transport-id={transport.id}
+                data-kind={transport.kind}
+                data-return-delay={delay || undefined}
                 data-posture={transport.posture}
                 data-depart={shownDepart}
                 data-end={Math.round(leg.endMin)}
@@ -282,7 +360,6 @@ function CrewRow({
                 <span className="gantt-block-clip">
                   {parts.map((part) => {
                     const minutes = part.end - part.start;
-                    const wide = minutes * pxPerMin > 42;
                     return (
                       <span
                         key={part.kind}
@@ -298,38 +375,29 @@ function CrewRow({
                           left: `${((part.start - leg.departMin) / span) * 100}%`,
                           width: `${(minutes / span) * 100}%`,
                         }}
-                      >
-                        {part.kind === "charge" && wide && (
-                          <span className="pointer-events-none absolute inset-0 flex items-center px-1">
-                            <span className="truncate">
-                              {name}
-                              {transport.priority === "urgent" ? " · URG" : ""}
-                            </span>
-                          </span>
-                        )}
-                      </span>
+                      />
                     );
                   })}
-                  {leg.kmEstimated && (
-                    <span
-                      title="Durée estimée : le routage n'a pas répondu"
-                      className="pointer-events-none absolute right-0.5 top-0.5 z-10 h-1.5 w-1.5 rounded-full bg-rose-600"
-                    />
+                  {anomaly && <span className="gantt-dot" data-anomaly="" />}
+                  {bar >= 36 && (
+                    <span className="gantt-name" title={patientLabel}>
+                      {name}
+                    </span>
                   )}
                 </span>
               </button>
-              {off && (
+              {returnAlert && (
                 <span
-                  key={`dev-${leg.transportId}`}
-                  className="pointer-events-none absolute z-10 rounded bg-amber-500 px-1 text-[10px] font-bold leading-4 text-white"
-                  style={{ left: left + Math.max(0, bar - 42), top: 2 }}
+                  className="gantt-return-alert"
+                  data-return-alert=""
+                  style={{ left, top: barTop + barH + 1, maxWidth: bar }}
                 >
-                  {deviationLabel(leg.deviationMin)}
+                  Attention, beaucoup de retard
                 </span>
               )}
               {(transport.stayMin ?? 0) > 0 && (
                 <span
-                  className="gantt-stay pointer-events-none absolute z-10 max-w-24 truncate text-[10px] font-semibold leading-none text-navy"
+                  className="gantt-stay pointer-events-none absolute z-10 max-w-24 truncate text-[13px] font-semibold leading-none text-navy"
                   style={{ left, top: barTop + barH + 1 }}
                   data-stay={transport.stayMin}
                 >
@@ -339,52 +407,19 @@ function CrewRow({
             </span>
           );
         })}
-        {legs.map((leg) => {
-          const transport = transports.find((item) => item.id === leg.transportId);
-          if (!transport) return null;
-          const planned = transport.appointmentMin ?? transport.windowStart;
-          return (
-            <div
-              key={`ghost-${leg.transportId}`}
-              title={`Heure prévue ${formatMin(planned)}`}
-              className="pointer-events-none absolute top-1 z-10 h-3 w-px bg-navy"
-              style={{ left: (planned - DAY_START) * pxPerMin }}
-            >
-              <span className="absolute -left-1 top-0 h-2 w-2 rounded-sm bg-navy" />
-            </div>
-          );
-        })}
-        {drag?.moved && drag.hoverCrewId === crew.id && drag.preview?.ok && (
-          <div
-            data-preview="ok"
-            className="pointer-events-none absolute rounded-md border-2 border-white/80 opacity-80"
-            style={{
-              top: barTop,
-              height: barH,
-              left: (drag.preview.departMin - DAY_START) * pxPerMin,
-              width: Math.max(8, (drag.preview.leg.endMin - drag.preview.departMin) * pxPerMin),
-              background: crew.color,
-            }}
-          />
-        )}
-        {drag?.moved && drag.hoverCrewId === crew.id && drag.preview && !drag.preview.ok && (
-          <div
-            data-preview="invalid"
-            data-reason={drag.preview.message}
-            title={drag.preview.message}
-            className="pointer-events-none absolute rounded-md border-2 border-rose-700 bg-rose-400/80"
-            style={{
-              top: barTop,
-              height: barH,
-              left: (snap5(drag.hoverMinute ?? DAY_START) - DAY_START) * pxPerMin,
-              width: Math.max(8, ghostSpan(schedules, drag.transportId) * pxPerMin),
-            }}
+        {drag?.moved && drag.hoverCrewId === crew.id && drag.preview && (
+          <DragGhost
+            drag={drag}
+            minutes={ghostSpan(schedules, drag.transportId)}
+            pxPerMin={pxPerMin}
+            top={barTop}
+            height={barH}
           />
         )}
       </div>
     </div>
   );
-}
+}, sameCrewRow);
 
 function TipBody({ transport, leg }: { transport: Transport; leg?: Leg }) {
   const { patientById, locMap } = useData();
@@ -413,15 +448,61 @@ function TipBody({ transport, leg }: { transport: Transport; leg?: Leg }) {
         </div>
       )}
       {leg && Math.abs(leg.deviationMin) >= 1 && (
-        <div className={cn("mt-1 font-semibold", leg.lateMin >= 1 ? "text-amber-700" : "text-navy")}>
+        <div className={cn("mt-1 font-semibold", leg.lateMin >= 1 ? "text-alert" : "text-navy")}>
           Écart au rendez-vous : {deviationLabel(leg.deviationMin)}
         </div>
       )}
-      {leg?.conflict && <div className="mt-1 font-semibold text-rose-700">Conflit horaire</div>}
-      {leg?.incompatible && <div className="mt-1 font-semibold text-rose-700">Incompatibilité VSL</div>}
+      {leg?.conflict && <div className="mt-1 font-semibold text-alert">Conflit horaire</div>}
+      {leg?.incompatible && <div className="mt-1 font-semibold text-alert">Incompatibilité VSL</div>}
       {transport.note && <div className="mt-1 text-muted">{transport.note}</div>}
     </div>
   );
+}
+
+function DragGhost({
+  drag,
+  minutes,
+  pxPerMin,
+  top,
+  height,
+}: {
+  drag: DragState;
+  minutes: number;
+  pxPerMin: number;
+  top: number;
+  height: number;
+}) {
+  const preview = drag.preview;
+  if (!preview) return null;
+  const minute = preview.ok ? preview.departMin : snap5(drag.hoverMinute ?? DAY_START);
+  const refused = !preview.ok;
+  return (
+    <div
+      data-ghost=""
+      data-preview={refused ? "invalid" : "ok"}
+      data-depart={minute}
+      data-aim={snap5(drag.hoverMinute ?? minute)}
+      data-crew={drag.hoverCrewId}
+      data-reason={refused ? preview.message : undefined}
+      title={refused ? preview.message : `Prise en charge ${formatMin(minute)}`}
+      className="gantt-ghost pointer-events-none absolute"
+      style={{
+        top,
+        height,
+        left: (minute - DAY_START) * pxPerMin,
+        width: Math.max(8, minutes * pxPerMin),
+      }}
+    >
+      <span className="truncate">{formatMin(minute)}</span>
+      {!preview.ok && <span className="truncate">{refusalMotif(preview)}</span>}
+    </div>
+  );
+}
+
+function hashHue(value: string): number {
+  let hash = 0;
+  for (let index = 0; index < value.length; index += 1) hash = (hash * 31 + value.charCodeAt(index)) | 0;
+  return hash;
 }
 
 function ghostSpan(
@@ -430,7 +511,7 @@ function ghostSpan(
 ): number {
   for (const schedule of schedules.values()) {
     const leg = schedule.legs.find((item) => item.transportId === transportId);
-    if (leg) return Math.max(8, leg.endMin - leg.departMin);
+    if (leg) return Math.max(1, leg.endMin - leg.departMin);
   }
   return 40;
 }

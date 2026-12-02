@@ -1,4 +1,4 @@
-import { geocodeAddress } from "../lib/routing";
+import { addressForGeocode, defaultGeocoder, unknownAddressReason, workspaceCity, type Geocoder } from "./workspace";
 import {
   MISSION_ISO,
   type Location,
@@ -8,12 +8,13 @@ import {
   type Transport,
   type TransportKind,
 } from "./types";
-import { seanceReturnMin, type CrewSchedule } from "./schedule";
+import { parseMotif } from "./motif";
+import { appointmentWindow, seanceReturnMin, type CrewSchedule } from "./schedule";
 import type { Crew } from "./types";
 import { formatMin } from "../lib/format";
 
 export const CSV_COLUMNS =
-  "dossier;nom;prenom;date;heure_rdv;adresse_depart;adresse_arrivee;mobilite;sens;serie;telephone;note;heure_retour;attente";
+  "dossier;nom;prenom;date;heure_rdv;adresse_depart;adresse_arrivee;mobilite;sens;serie;telephone;note;heure_retour;attente;motif";
 
 export function csvSpec(iso: string): string {
   const [year, month, day] = iso.split("-");
@@ -25,6 +26,7 @@ export function csvSpec(iso: string): string {
     "sens : aller, retour, simple (vide = simple, indiqué dans l'aperçu), ou ar.",
     "ar exige heure_retour, sauf si attente est renseignée : le retour est alors créé à l'arrivée de l'aller plus l'attente, sur 5 minutes.",
     "attente : minutes entières, 480 maximum, vide si aucune.",
+    "motif : DIAL, KINE, CONS, ORTHO ou RADI, optionnel. Une colonne absente ou vide est acceptée.",
     "Aucune adresse inconnue n'est remplacée par le CHU.",
     "Un libellé reconnu est affiché dans l'aperçu avant fusion. Une adresse ambiguë est rejetée.",
   ].join(" ");
@@ -52,6 +54,7 @@ export async function previewCsv(
   locations: readonly Location[],
   rules: Rules,
   missionIso: string = MISSION_ISO,
+  geocode: Geocoder = defaultGeocoder,
 ): Promise<{ accepted: CsvRow[]; rejected: CsvReject[] }> {
   const lines = raw.split(/\r?\n/);
   const accepted: CsvRow[] = [];
@@ -68,7 +71,7 @@ export async function previewCsv(
       continue;
     }
     header = false;
-    const parsed = await parseLine(index + 1, rawLine, cells, known, rules, missionIso);
+    const parsed = await parseLine(index + 1, rawLine, cells, known, rules, missionIso, geocode);
     if ("reason" in parsed) {
       rejected.push(parsed);
       continue;
@@ -225,6 +228,7 @@ async function parseLine(
   locations: Location[],
   rules: Rules,
   missionIso: string,
+  geocode: Geocoder,
 ): Promise<{ row: CsvRow; location?: Location; retourLocation?: Location } | CsvReject> {
   const header = CSV_COLUMNS.split(";");
   const record: Record<string, string> = {};
@@ -264,12 +268,21 @@ async function parseLine(
   if (sens === "ar" && retourClock == null && !(stay && stay > 0)) {
     return { line, raw, reason: "Aller-retour sans heure_retour : le retour n'est pas inventé." };
   }
+  const motifCell = (record.motif ?? "").trim();
+  const motif = motifCell ? parseMotif(motifCell) : null;
+  if (motifCell && !motif) {
+    return {
+      line,
+      raw,
+      reason: `Motif « ${motifCell} » inconnu. Valeurs : DIAL, KINE, CONS, ORTHO, RADI.`,
+    };
+  }
   if (!record.adresse_depart) return { line, raw, reason: "Adresse de départ manquante." };
   if (!record.adresse_arrivee) return { line, raw, reason: "Adresse d'arrivée manquante." };
 
-  const depart = await resolvePlace(record.adresse_depart, locations, `dep-${line}`);
+  const depart = await resolvePlace(record.adresse_depart, locations, `dep-${line}`, geocode);
   if (!depart.ok) return { line, raw, reason: depart.reason };
-  const arrivee = await resolvePlace(record.adresse_arrivee, locations, `arr-${line}`);
+  const arrivee = await resolvePlace(record.adresse_arrivee, locations, `arr-${line}`, geocode);
   if (!arrivee.ok) return { line, raw, reason: arrivee.reason };
 
   const tolerance = rules.toleranceMin;
@@ -284,8 +297,7 @@ async function parseLine(
     patientId,
     pickupId: depart.location.id,
     dropoffId: arrivee.location.id,
-    windowStart: clock - tolerance,
-    windowEnd: clock + tolerance,
+    ...appointmentWindow(kind, clock),
     appointmentMin: clock,
     toleranceMin: tolerance,
     posture,
@@ -296,6 +308,7 @@ async function parseLine(
     cancelled: false,
     note: record.note || undefined,
     stayMin: wait > 0 ? wait : undefined,
+    motif: motif ?? undefined,
   };
   const patient: Patient = {
     id: patientId,
@@ -317,11 +330,11 @@ async function parseLine(
       dropoffId: depart.location.id,
       kind: "retour",
       appointmentMin: back,
-      windowStart: back - tolerance,
-      windowEnd: back + tolerance,
+      ...appointmentWindow("retour", back),
       seriesId: transport.seriesId,
       note: record.note ? `${record.note} · retour` : "Retour",
       stayMin: undefined,
+      motif: motif ?? undefined,
     };
   }
   const summary = `${lastName} ${firstName} · ${record.heure_rdv} · ${depart.location.short} → ${arrivee.location.short} · ${posture} · ${sens === "simple" && !(record.sens ?? "").trim() ? "simple (colonne vide)" : sens}${wait ? ` · attente ${wait} min` : ""}${retour ? ` · retour ${formatMin(retour.appointmentMin ?? back!)}` : ""}`;
@@ -335,6 +348,7 @@ async function resolvePlace(
   query: string,
   locations: Location[],
   id: string,
+  geocode: Geocoder,
 ): Promise<{ ok: true; location: Location; created?: Location } | { ok: false; reason: string }> {
   const q = norm(query);
   const hits = locations.filter((location) => {
@@ -355,8 +369,8 @@ async function resolvePlace(
     };
   }
   if (hits.length === 1) return { ok: true, location: hits[0]! };
-  const geo = await geocodeAddress(query.includes("Rouen") ? query : `${query}, Rouen`);
-  if (!geo) return { ok: false, reason: `Adresse inconnue « ${query} ». Aucun remplacement.` };
+  const geo = await geocode(addressForGeocode(query));
+  if (!geo) return { ok: false, reason: unknownAddressReason(query) };
   const created: Location = {
     id: `loc-${id}-${Date.now().toString(36)}`,
     name: geo.label,
@@ -364,7 +378,7 @@ async function resolvePlace(
     kind: "domicile",
     lat: geo.lat,
     lng: geo.lng,
-    city: "Rouen",
+    city: workspaceCity(),
   };
   return { ok: true, location: created, created };
 }

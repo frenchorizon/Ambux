@@ -1,7 +1,11 @@
 import { CircleHelp, Ellipsis, FileText, Pause, Play, Redo2, Search, Send, Sparkles, Undo2 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { matrixSource } from "../lib/routing";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { FeedbackButton } from "./feedback/FeedbackForm";
+import { screenFromApp } from "../feedback/channel";
 import { useClock, useData } from "../game/context";
 import { listDrafts } from "../game/persist";
+import { loadWorkspace, subscribeWorkspace } from "../game/workspace";
 import { DAY_END, DAY_START, type Speed } from "../game/types";
 import { formatMin, shortDate } from "../lib/format";
 import { useNarrow } from "../lib/useMedia";
@@ -11,9 +15,10 @@ import { Button } from "./ui/button";
 
 const SPEEDS: Speed[] = [1, 2, 4];
 
-export function TopBar() {
+export function TopBar({ onChangeMode }: { onChangeMode: () => void }) {
   const clock = useClock();
-  const { view, dispatch, issues, live, missionIso, missionLabel, canUndo, canRedo, undo, redo } = useData();
+  const data = useData();
+  const { view, dispatch, issues, live, missionIso, missionLabel, canUndo, canRedo, undo, redo } = data;
   const narrow = useNarrow();
   const [menu, setMenu] = useState(false);
   const reviewCount = issues.filter((issue) => issue.kind !== "km_estime").length;
@@ -40,148 +45,131 @@ export function TopBar() {
     return () => window.removeEventListener("keydown", onKey);
   }, [dispatch, live]);
 
+  const baselineKm = Number(data.stats.baselineEmptyKm);
+  const emptyKm = Number(data.metrics.emptyKm);
+  const savedKm = Number.isFinite(baselineKm) && Number.isFinite(emptyKm) ? Math.round(baselineKm - emptyKm) : 0;
+  const kmLabel =
+    baselineKm > 0
+      ? `${savedKm < 0 ? "+" : "−"}${Math.abs(savedKm)} km à vide`
+      : `${Math.round(data.metrics.emptyKm)} km à vide`;
+  const longDate = missionLabel.replace(/\s+\d{4}$/, "");
+  const metaText = narrow
+    ? `${weekdayShort(missionIso)} · ${data.metrics.placed} courses · ${kmLabel.replace(" à vide", "")}`
+    : `${longDate} · ${data.metrics.placed} courses · ${kmLabel}`;
+  const dateField = (
+    <div className="da-plan-title min-w-0">
+      <p className="da-plan-heading">Demain est posé.</p>
+      <p data-plan-meta="" data-courses={data.metrics.placed} data-saved={savedKm}>
+        <label className="relative inline-flex items-center">
+          <span>{metaText}</span>
+          <input
+            type="date"
+            aria-label="Date de mission"
+            value={missionIso}
+            onChange={(event) => {
+              if (event.target.value) dispatch({ type: "SET_MISSION", iso: event.target.value });
+            }}
+            className="absolute inset-0 cursor-pointer opacity-0"
+          />
+        </label>
+        <span className="sr-only">{narrow ? shortDate(missionIso) : planningTitle(missionLabel)}</span>
+      </p>
+    </div>
+  );
+
   return (
-    <header className={cn("relative border-b border-line bg-card", menu ? "z-[80]" : "z-30")}>
-      <div className="flex h-14 items-center gap-1.5 px-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1 px-1">
-          <label className="relative inline-flex h-11 min-w-0 shrink items-center rounded-lg px-1">
-            <span className="truncate text-xs font-semibold sm:text-sm">
-              {narrow ? shortDate(missionIso) : missionLabel}
-            </span>
-            <input
-              type="date"
-              aria-label="Date de mission"
-              value={missionIso}
-              onChange={(event) => {
-                if (event.target.value) dispatch({ type: "SET_MISSION", iso: event.target.value });
-              }}
-              className="absolute inset-0 cursor-pointer opacity-0"
-            />
-          </label>
-          {!narrow && <DraftVersion />}
-          <button
-            type="button"
-            className="inline-flex h-11 w-9 shrink-0 items-center justify-center rounded-xl hover:bg-ice disabled:opacity-30"
-            aria-label="Annuler"
-            disabled={!canUndo}
-            onClick={undo}
+    <header className={cn("shell-top glass relative", menu ? "z-[80]" : "z-30")}>
+      <div className="da-top-row flex min-h-14 items-center gap-2 px-3">
+        {dateField}
+        <div className="da-top-actions">
+          <Button
+            className="h-11 shrink-0 px-3"
+            data-tour="generer"
+            onClick={() => {
+              dispatch({ type: "NOTE_OPTIMIZER" });
+              dispatch({ type: "OPEN_MODAL", modal: "optimizer" });
+            }}
           >
-            <Undo2 size={16} />
-          </button>
-          <button
-            type="button"
-            className="inline-flex h-11 w-9 shrink-0 items-center justify-center rounded-xl hover:bg-ice disabled:opacity-30"
-            aria-label="Rétablir"
-            disabled={!canRedo}
-            onClick={redo}
-          >
-            <Redo2 size={16} />
-          </button>
-        </div>
-        {live && (
-          <>
-            <button
-              type="button"
-              className="inline-flex h-11 items-center gap-1 rounded-xl bg-ice px-2 text-sm font-semibold tabular-nums text-navy"
-              onClick={() => dispatch({ type: "PAUSE" })}
-              aria-label={clock.paused ? "Reprendre" : "Mettre en pause"}
-            >
-              {clock.paused ? <Play size={16} /> : <Pause size={16} />}
-              {formatMin(clock.nowMin, "floor")}
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-sm font-semibold hover:bg-ice"
-              aria-label={`Vitesse ×${clock.speed}`}
-              onClick={() => {
-                const next = SPEEDS[(SPEEDS.indexOf(clock.speed) + 1) % SPEEDS.length] ?? 1;
-                dispatch({ type: "SET_SPEED", speed: next });
-              }}
-            >
-              ×{clock.speed}
-            </button>
-          </>
-        )}
-        {view === "gantt" && (
-          <>
-            <button
-              type="button"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-ink hover:bg-ice"
-              aria-label="Rechercher"
-              onClick={() => setTimelineSheet("find")}
-            >
-              <Search size={18} />
-            </button>
+            <Sparkles size={16} />
+            <span className="hidden sm:inline">Générer le planning</span>
+            <span className="sm:hidden">Générer</span>
+          </Button>
+          <ModeChip onChange={onChangeMode} missionIso={missionIso} courses={data.transports.length} />
+          {!narrow && (
+            <div className="da-icon-group">
+              <IconButton label="Annuler" disabled={!canUndo} onClick={undo}>
+                <Undo2 size={18} />
+              </IconButton>
+              <IconButton label="Rétablir" disabled={!canRedo} onClick={redo}>
+                <Redo2 size={18} />
+              </IconButton>
+              {view === "gantt" && (
+                <button
+                  type="button"
+                  className="shell-icon"
+                  aria-label="Rechercher"
+                  onClick={() => setTimelineSheet("find")}
+                >
+                  <Search size={18} />
+                </button>
+              )}
+            </div>
+          )}
+          {live && (
+            <>
+              <button
+                type="button"
+                className="shell-live"
+                onClick={() => dispatch({ type: "PAUSE" })}
+                aria-label={clock.paused ? "Reprendre" : "Mettre en pause"}
+              >
+                {clock.paused ? <Play size={16} /> : <Pause size={16} />}
+                {formatMin(clock.nowMin, "floor")}
+              </button>
+              <button
+                type="button"
+                className="shell-icon text-[13px] font-medium"
+                aria-label={`Vitesse ×${clock.speed}`}
+                onClick={() => {
+                  const next = SPEEDS[(SPEEDS.indexOf(clock.speed) + 1) % SPEEDS.length] ?? 1;
+                  dispatch({ type: "SET_SPEED", speed: next });
+                }}
+              >
+                ×{clock.speed}
+              </button>
+            </>
+          )}
+          {view === "gantt" && reviewCount > 0 && (
             <button
               type="button"
               data-tour="controle"
-              className="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-xl px-2 text-sm font-semibold hover:bg-ice"
+              className="da-check"
               aria-label={`À contrôler, ${reviewCount}`}
               onClick={() => setTimelineSheet("review")}
             >
-              <span
-                className={cn(
-                  "rounded-full px-2 py-0.5 text-xs",
-                  reviewCount ? "bg-amber-100 text-amber-900" : "bg-ice text-muted",
-                )}
-              >
-                {reviewCount}
-              </span>
+              {reviewCount} point{reviewCount > 1 ? "s" : ""} à vérifier
             </button>
-          </>
-        )}
-        <Button
-          className="h-11 shrink-0 px-3"
-          data-tour="generer"
-          onClick={() => {
-            dispatch({ type: "NOTE_OPTIMIZER" });
-            dispatch({ type: "OPEN_MODAL", modal: "optimizer" });
-          }}
-        >
-          <Sparkles size={16} />
-          <span className="hidden sm:inline">Générer le planning</span>
-          <span className="sm:hidden">Générer</span>
-        </Button>
-        <button
-          type="button"
-          data-tour="plus"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-xl hover:bg-ice"
-          aria-label="Autres actions"
-          aria-expanded={menu}
-          onClick={() => setMenu((value) => !value)}
-        >
-          <Ellipsis size={18} />
-        </button>
+          )}
+          {view === "gantt" && reviewCount === 0 && <span data-tour="controle" className="sr-only" />}
+          <button
+            type="button"
+            data-tour="plus"
+            className="shell-icon"
+            aria-label="Autres actions"
+            aria-expanded={menu}
+            onClick={() => setMenu((value) => !value)}
+          >
+            <Ellipsis size={18} />
+          </button>
+        </div>
       </div>
       {live && (
-        <div className="h-1 bg-ice">
-          <div className="h-full bg-brand" style={{ width: `${progress * 100}%` }} />
-        </div>
-      )}
-      {narrow && (
-        <div className="flex gap-2 px-2 pb-2">
-          <button
-            type="button"
-            className="h-11 flex-1 rounded-xl bg-ice text-sm font-semibold"
-            onClick={() => dispatch({ type: "OPEN_MODAL", modal: "import" })}
-          >
-            Importer
-          </button>
-          <button
-            type="button"
-            className="h-11 flex-1 rounded-xl bg-ice text-sm font-semibold"
-            onClick={() => dispatch({ type: "OPEN_MODAL", modal: "lomaco" })}
-          >
-            Exporter
-          </button>
+        <div className="mx-3 mb-2 h-1 overflow-hidden rounded-full bg-white/10">
+          <div className="h-full bg-teal" style={{ width: `${progress * 100}%` }} />
         </div>
       )}
       {menu && (
-        <div
-          role="group"
-          aria-label="Autres actions"
-          className="absolute right-2 top-full z-50 mt-1 w-56 rounded-2xl border border-line bg-card p-1 shadow-xl"
-        >
+        <div role="group" aria-label="Autres actions" className="shell-menu glass-opaque">
           <MenuButton
             icon={<FileText size={16} />}
             label="Importer"
@@ -206,6 +194,40 @@ export function TopBar() {
               dispatch({ type: "OPEN_MODAL", modal: "lomaco" });
             }}
           />
+          {matrixSource() === "estimate" && (
+            <p className="routing-banner" role="status">
+              Routage dégradé : durées et kilomètres estimés, non opposables. Les courses concernées portent la mention
+              « km estimé ».
+            </p>
+          )}
+          {narrow && (
+            <>
+              <MenuButton
+                icon={<Undo2 size={16} />}
+                label="Annuler"
+                onClick={() => {
+                  setMenu(false);
+                  undo();
+                }}
+              />
+              <MenuButton
+                icon={<Redo2 size={16} />}
+                label="Rétablir"
+                onClick={() => {
+                  setMenu(false);
+                  redo();
+                }}
+              />
+              <MenuButton
+                icon={<Search size={16} />}
+                label="Rechercher"
+                onClick={() => {
+                  setMenu(false);
+                  setTimelineSheet("find");
+                }}
+              />
+            </>
+          )}
           <MenuButton
             icon={<CircleHelp size={16} />}
             label="Aide"
@@ -220,21 +242,84 @@ export function TopBar() {
   );
 }
 
+function IconButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" className="shell-icon" aria-label={label} disabled={disabled} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
 function MenuButton({ label, onClick, icon }: { label: string; onClick: () => void; icon?: ReactNode }) {
   return (
-    <button
-      type="button"
-      className="flex h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium hover:bg-ice"
-      onClick={onClick}
-    >
+    <button type="button" className="shell-menu-item" onClick={onClick}>
       {icon}
       {label}
     </button>
   );
 }
 
-function DraftVersion() {
-  const latest = listDrafts()[0];
-  if (!latest) return null;
-  return <span className="text-xs font-semibold text-muted">v{latest.version}</span>;
+function DraftVersion({ missionIso, courses }: { missionIso: string; courses: number }) {
+  const [version, setVersion] = useState<number | null>(null);
+  useEffect(() => {
+    const id = window.setTimeout(() => setVersion(listDrafts()[0]?.version ?? null), 0);
+    return () => window.clearTimeout(id);
+  }, [missionIso, courses]);
+  if (version == null) return null;
+  return (
+    <span className="version-chip" title={`Brouillon v${version}`}>
+      v{version}
+    </span>
+  );
+}
+
+function ModeChip({ onChange, missionIso, courses }: { onChange: () => void; missionIso: string; courses: number }) {
+  const profile = useSyncExternalStore(subscribeWorkspace, loadWorkspace, () => null);
+  const { phase, view } = useData();
+  const [open, setOpen] = useState(false);
+  if (!profile) return null;
+  const enterprise = profile.mode === "entreprise";
+  const label = enterprise ? profile.companyName || "Entreprise" : "Exemple";
+  const feedback = enterprise ? <FeedbackButton ecran={screenFromApp(phase, view)} /> : null;
+  return (
+    <span className={cn("mode-banner mode-banner-inline da-exemple", enterprise && "is-enterprise")}>
+      <button type="button" className="da-exemple-pill" onClick={() => setOpen((value) => !value)}>
+        {label}
+      </button>
+      {open && (
+        <span className="da-exemple-pop">
+          <DraftVersion missionIso={missionIso} courses={courses} />
+          <button type="button" onClick={onChange}>
+            Changer
+          </button>
+          {feedback}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function weekdayShort(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(year || 2026, (month || 1) - 1, day || 1));
+  const days = ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."];
+  const months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+  return `${days[date.getUTCDay()]} ${day} ${months[(month || 1) - 1]}`;
+}
+
+function planningTitle(label: string): string {
+  const body = label.replace(/\s+\d{4}$/, "").trim();
+  if (!body) return "Planning";
+  const lower = body.charAt(0).toLocaleLowerCase("fr-FR") + body.slice(1);
+  return `Planning du ${lower}`;
 }

@@ -9,13 +9,15 @@ test.beforeEach(async ({ page }) => {
 
 test("le régulateur ouvre le planning de demain", async ({ page }, testInfo) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /planning de demain/i }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Planning en 1 clic" }).first().click();
+  await expect(page.getByRole("heading", { name: /Demain est déjà posé/i }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Voir l'exemple" }).first().click();
   await page.getByRole("button", { name: "Ouvrir le planning" }).click();
 
   await expect(page.getByText("Équipage", { exact: true })).toBeVisible();
+  if (testInfo.project.name === "phone") await page.getByRole("button", { name: "Autres actions" }).click();
   await expect(page.getByRole("button", { name: "Annuler" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Rétablir" })).toBeVisible();
+  if (testInfo.project.name === "phone") await page.getByRole("button", { name: "Autres actions" }).click();
   await expect(page.getByLabel("Date de mission")).toHaveValue("2026-10-16");
   await expect(page.getByText("Tolérance ±")).toHaveCount(0);
   await expect(page.getByText("Pause repas")).toHaveCount(0);

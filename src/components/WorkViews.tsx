@@ -1,23 +1,47 @@
 import { ChevronRight, Moon, Sun } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
+import { BrowserData } from "./BrowserData";
+import { FeedbackButton } from "./feedback/FeedbackForm";
+import { openImportGuide } from "./ImportGuide";
+import { ImportConsentSettings } from "./legal/Legal";
+import { RoutingSettings } from "./RoutingPrivacy";
 import { useData } from "../game/context";
+import { loadWorkspace } from "../game/workspace";
+import { FICTIONAL_SOCIETY, frenchDate } from "../io/exporters/planning";
+import { usePlanningBanner } from "./exportBanner";
 import { emptyDriveMin, naiveBaseline } from "../game/baseline";
 import type { ViewId } from "../game/types";
 import { formatDuration, formatKm, formatMin } from "../lib/format";
 import { useRoutingVersion } from "../lib/routing";
 import { toggleTheme, useDark } from "../lib/theme";
+import { cn } from "../lib/utils";
 import { KpiBar } from "./KpiBar";
+import { RandomDayPanel } from "./RandomDayPanel";
 import { setTimelineSheet } from "./planning/timelineUi";
 
 export function SyntheseView() {
   const { issues, dispatch } = useData();
+  const banner = usePlanningBanner();
   const shown = issues.filter((issue) => issue.kind !== "km_estime");
+  const fictional = banner.society === FICTIONAL_SOCIETY;
   return (
     <div className="h-full overflow-auto">
       <div className="mx-auto max-w-3xl px-4 py-5">
         <h1 className="text-lg font-semibold">Synthèse</h1>
         <p className="mt-1 text-sm leading-relaxed text-muted">
-          Chiffres de ce planning fictif. Les kilomètres ne sont pas facturables.
+          {fictional
+            ? "Chiffres de cet exemple fictif. Les kilomètres ne sont pas facturables."
+            : `Chiffres du planning de ${banner.society}. Les kilomètres ne sont pas facturables.`}
+        </p>
+        <button
+          type="button"
+          className="mt-3 min-h-11 text-sm font-semibold text-brand"
+          onClick={() => dispatch({ type: "OPEN_MODAL", modal: "lomaco" })}
+        >
+          Exporter le planning
+        </button>
+        <p className="text-xs leading-relaxed text-muted">
+          Impression, Excel ou CSV. {banner.society} · {frenchDate(banner.missionIso)} · {banner.depot}
         </p>
         <div className="mt-4">
           <KpiBar />
@@ -59,6 +83,10 @@ const DATA_LINKS: { id: ViewId; label: string; detail: string }[] = [
 export function ReglagesView() {
   const { rules, dispatch } = useData();
   const dark = useDark();
+  const enterprise = loadWorkspace()?.mode === "entreprise";
+  const links = DATA_LINKS.map((item) =>
+    item.id === "patients" && enterprise ? { ...item, detail: "Noms, adresses, mobilité" } : item,
+  );
   const set = (patch: Partial<typeof rules>) => dispatch({ type: "SET_RULES", rules: patch });
   return (
     <div className="h-full overflow-auto">
@@ -70,7 +98,19 @@ export function ReglagesView() {
             pas un paramétrage réglementaire certifié.
           </p>
         </div>
-        <section className="flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-3 py-2">
+        <ImportConsentSettings />
+        <RoutingSettings />
+        <section>
+          <h2 className="text-sm font-semibold">Avis</h2>
+          <p className="mt-1 text-sm leading-relaxed text-muted">
+            Un retour sur cette bêta. Les données métier ne sont pas jointes.
+          </p>
+          <FeedbackButton
+            ecran="reglages"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-brand"
+          />
+        </section>
+        <section className="glass flex items-center justify-between gap-3 px-3 py-2">
           <div>
             <h2 className="text-sm font-semibold">Affichage</h2>
             <p className="text-xs text-muted">Le choix reste dans ce navigateur.</p>
@@ -85,11 +125,12 @@ export function ReglagesView() {
             {dark ? "Mode clair" : "Mode sombre"}
           </button>
         </section>
+        <RandomDayPanel />
         <section>
           <h2 className="text-sm font-semibold">Données</h2>
           <p className="mt-1 text-sm text-muted">Équipages, véhicules, patients et demande du lendemain.</p>
-          <div className="mt-2 overflow-hidden rounded-xl border border-line bg-card">
-            {DATA_LINKS.map((item) => (
+          <div className="glass mt-2 overflow-hidden">
+            {links.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -106,6 +147,28 @@ export function ReglagesView() {
             ))}
           </div>
         </section>
+        <ExportPlanning />
+        {enterprise && (
+          <section aria-labelledby="imports-titre">
+            <h2 id="imports-titre" className="text-sm font-semibold">
+              Imports
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted">
+              Flotte, personnel, puis missions. Un modèle CSV ou Excel, un aperçu, puis l'enregistrement.
+            </p>
+            <button
+              type="button"
+              className="min-h-11 text-sm font-semibold text-brand"
+              onClick={() => openImportGuide()}
+            >
+              Ouvrir l'assistant
+            </button>
+            <p className="text-[13px] leading-relaxed text-muted">
+              Les imports CSV des véhicules, des équipages et des courses, et l'import Lomaco, restent dans leurs
+              écrans.
+            </p>
+          </section>
+        )}
         <h2 className="text-sm font-semibold">Règles de planification</h2>
         <Field label="Pause repas (minutes)">
           <input
@@ -145,6 +208,20 @@ export function ReglagesView() {
             className={input}
           />
         </Field>
+        <Field label="Alerte retard de retour (minutes)">
+          <input
+            type="number"
+            min={5}
+            max={180}
+            value={rules.returnAlertMin}
+            onChange={(event) => set({ returnAlertMin: Number(event.target.value) })}
+            className={input}
+          />
+        </Field>
+        <p className="text-xs leading-relaxed text-muted">
+          Au-delà de ce retard après l'heure de sortie, le retour affiche « Attention, beaucoup de retard ». Le solveur
+          ne refuse pas ce retard.
+        </p>
         <Field label="Amplitude de vacation (heures)">
           <input
             type="number"
@@ -200,6 +277,7 @@ export function ReglagesView() {
           />
         </Field>
         <p className="text-xs leading-relaxed text-muted">Données stockées uniquement dans ce navigateur.</p>
+        <BrowserData />
         <button
           type="button"
           className="h-11 text-left text-sm font-semibold text-brand"
@@ -209,6 +287,31 @@ export function ReglagesView() {
         </button>
       </form>
     </div>
+  );
+}
+
+function ExportPlanning() {
+  const { dispatch } = useData();
+  const banner = usePlanningBanner();
+  return (
+    <section aria-labelledby="export-planning-titre">
+      <h2 id="export-planning-titre" className="text-sm font-semibold">
+        Export du planning
+      </h2>
+      <p className="mt-1 text-sm leading-relaxed text-muted">
+        Impression, Excel ou CSV. Le fichier reste dans ce navigateur. Rien n'est envoyé à Lomaco.
+      </p>
+      <p className="mt-1 text-xs leading-relaxed text-muted">
+        {banner.society} · {frenchDate(banner.missionIso)} · {banner.depot}
+      </p>
+      <button
+        type="button"
+        className="min-h-11 text-sm font-semibold text-brand"
+        onClick={() => dispatch({ type: "OPEN_MODAL", modal: "lomaco" })}
+      >
+        Exporter le planning
+      </button>
+    </section>
   );
 }
 
@@ -233,7 +336,7 @@ function GainCard() {
   const placedDelta = data.metrics.placed - base.placed;
 
   return (
-    <article className="mt-4 rounded-xl border border-line bg-white px-3 py-3 shadow-sm">
+    <article className="glass mt-4 px-3 py-3 shadow-sm">
       <h2 className="text-sm font-semibold">Gain vs planning initial</h2>
       <p className="mt-1 text-sm leading-relaxed text-muted">
         Le planning initial pose les courses dans l'ordre des rendez-vous, chacune sur le premier équipage qui peut la
@@ -244,11 +347,13 @@ function GainCard() {
           label="Km à vide"
           value={deltaText(savedKm, formatKm(Math.abs(savedKm)))}
           detail={`${formatKm(data.metrics.emptyKm)} au lieu de ${formatKm(base.emptyKm)}`}
+          gain={savedKm > 0.5}
         />
         <GainStat
           label="Temps de trajet à vide"
           value={deltaText(savedMin, formatDuration(savedMin))}
           detail={`${formatDuration(gain.driveMin)} au lieu de ${formatDuration(gain.baseline.emptyDriveMin)}`}
+          gain={savedMin > 0.5}
         />
         <GainStat
           label="Courses placées"
@@ -272,12 +377,24 @@ function placedText(placed: number, delta: number): string {
   return `${placed}, comme le planning initial`;
 }
 
-function GainStat({ label, value, detail }: { label: string; value: string; detail: string }) {
+function GainStat({
+  label,
+  value,
+  detail,
+  gain = false,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+  gain?: boolean;
+}) {
   return (
     <div className="rounded-lg bg-paper px-3 py-2">
-      <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</dt>
-      <dd className="mt-1 text-base font-semibold tabular-nums text-ink">{value}</dd>
-      <p className="mt-0.5 text-[11px] leading-snug text-muted">{detail}</p>
+      <dt className="text-[13px] font-medium uppercase tracking-wide text-muted">{label}</dt>
+      <dd className={cn("mt-1 text-base font-light tracking-tight tabular-nums", gain ? "text-gain" : "text-ink")}>
+        {value}
+      </dd>
+      <p className="mt-0.5 text-[13px] leading-snug text-muted">{detail}</p>
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
+import { writeLocal } from "./browserStore";
 
 const KEY = "ambux.theme";
-let dark = false;
+let dark = true;
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -11,20 +12,16 @@ function emit(): void {
 
 export function initTheme(): void {
   try {
-    dark = localStorage.getItem(KEY) === "dark";
+    dark = localStorage.getItem(KEY) !== "light";
   } catch {
-    dark = false;
+    dark = true;
   }
   document.documentElement.classList.toggle("dark", dark);
 }
 
 export function setDark(next: boolean): void {
   dark = next;
-  try {
-    localStorage.setItem(KEY, dark ? "dark" : "light");
-  } catch {
-    /* navigation privée */
-  }
+  writeLocal(KEY, dark ? "dark" : "light");
   emit();
 }
 
@@ -39,6 +36,6 @@ export function useDark(): boolean {
       return () => listeners.delete(callback);
     },
     () => dark,
-    () => false,
+    () => true,
   );
 }

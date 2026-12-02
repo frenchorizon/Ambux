@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { clickAction } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -45,7 +46,7 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
     expect(hit.width).toBeGreaterThanOrEqual(44);
     expect(hit.height).toBeGreaterThanOrEqual(44);
 
-    await page.getByRole("button", { name: "Rechercher" }).click();
+    await clickAction(page, "Rechercher");
     for (let i = 0; i < 8; i++) await page.getByRole("button", { name: "Dézoomer", exact: true }).click();
     await closeFind(page);
     const narrow = await page.evaluate(() => {
@@ -64,7 +65,7 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
       return null;
     });
     expect(narrow).toMatchObject({ hit: true, outside: true });
-    await page.getByRole("button", { name: "Rechercher" }).click();
+    await clickAction(page, "Rechercher");
     for (let i = 0; i < 10; i++) {
       const zoom = await page.locator("span.tabular-nums").innerText();
       if (Number.parseInt(zoom, 10) >= 320) break;
@@ -113,13 +114,13 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
     await touch(page, "pointerup", from.x + 6, from.y, 10);
     await expect(page.locator("[data-dpad]")).toBeVisible();
     expect((await barById(page, from.id)).depart).toBe(from.depart);
-    await expect(page.locator(".dpad-times")).toContainText(/Prise en charge \d{2}:\d{2} · prévue \d{2}:\d{2}/);
+    await expect(page.locator("[data-pickup-times]")).toContainText(/^Prise en charge \d{2}:\d{2}$/);
 
     await touch(page, "pointerdown", from.x, from.y, 9);
-    await touch(page, "pointermove", from.x + 14, from.y, 9);
-    await page.waitForTimeout(480);
+    await touch(page, "pointermove", from.x + 8, from.y, 9);
+    await page.waitForTimeout(360);
     await expect(page.locator("[data-gesture]")).toHaveAttribute("data-gesture", "drag");
-    await touch(page, "pointerup", from.x + 14, from.y, 9);
+    await touch(page, "pointerup", from.x + 8, from.y, 9);
     expect((await barById(page, from.id)).depart).toBe(from.depart);
   });
 
@@ -129,6 +130,7 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
     );
     let moved = false;
     for (const candidate of candidates.slice(0, 6)) {
+      await expect(page.locator("[data-return]")).toHaveCount(0);
       await center(page, candidate.id);
       const from = await barById(page, candidate.id);
       await touch(page, "pointerdown", from.x, from.y, 11);
@@ -138,12 +140,14 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
         armed: node.getAttribute("data-armed"),
         pending: node.classList.contains("gantt-pending"),
         transform: (node as HTMLElement).style.transform,
+        opacity: getComputedStyle(node).opacity,
         will: getComputedStyle(node).willChange,
         touch: getComputedStyle(node).touchAction,
       }));
       expect(armed.armed).toBe("1");
       expect(armed.pending).toBe(false);
-      expect(armed.transform).toContain("scale");
+      expect(armed.transform).not.toContain("scale");
+      expect(armed.opacity).toBe("0.6");
       expect(armed.will).toContain("transform");
       expect(armed.touch).toBe("none");
       await touch(page, "pointermove", from.x + 30, from.y, 11);
@@ -159,11 +163,11 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
       const after = await barById(page, from.id);
       if (after.depart !== from.depart && after.crew === from.crew) {
         expect(after.depart % 5).toBe(0);
-        await page.getByRole("button", { name: "Annuler" }).click();
+        await clickAction(page, "Annuler");
         expect((await barById(page, from.id)).depart).toBe(from.depart);
-        await page.getByRole("button", { name: "Rétablir" }).click();
+        await clickAction(page, "Rétablir");
         expect((await barById(page, from.id)).depart).toBe(after.depart);
-        await page.getByRole("button", { name: "Annuler" }).click();
+        await clickAction(page, "Annuler");
         moved = true;
         break;
       }
@@ -183,9 +187,10 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
     await page.waitForTimeout(480);
     await touch(page, "pointermove", from.x, box!.y + box!.height / 2, 12);
     await frame(page);
-    const refused = page.locator("[data-preview='invalid']");
+    const refused = page.locator("[data-ghost][data-preview='invalid']");
     await expect(refused).toBeVisible();
-    await expect(page.locator("[data-drag-reason]")).toContainText(/Incompatibilité :|Conflit horaire :/);
+    await expect(refused).toHaveAttribute("data-reason", /Incompatibilité :|Conflit horaire :/);
+    await expect(refused).toContainText(/VSL|DEA|Conflit/);
     await page.screenshot({ path: "/opt/cursor/artifacts/v080-gantt-phone.png" });
     await touch(page, "pointerup", from.x, box!.y + box!.height / 2, 12);
     await expect(page.getByText(/Incompatibilité|Conflit horaire/)).toBeVisible();
@@ -216,13 +221,13 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
       await page.getByRole("button", { name: "5 minutes plus tard" }).click();
       const twice = await barById(page, candidate.id);
       if (twice.depart === once.depart) {
-        await page.getByRole("button", { name: "Annuler" }).click();
+        await clickAction(page, "Annuler");
         continue;
       }
       expect(twice.depart % 5).toBe(0);
-      await page.getByRole("button", { name: "Annuler" }).click();
+      await clickAction(page, "Annuler");
       expect((await barById(page, candidate.id)).depart).toBe(once.depart);
-      await page.getByRole("button", { name: "Annuler" }).click();
+      await clickAction(page, "Annuler");
       expect((await barById(page, candidate.id)).depart).toBe(before.depart);
       const handle = page.getByRole("button", { name: "5 minutes plus tard" });
       const box = await handle.boundingBox();
@@ -233,12 +238,12 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
       await page.mouse.up();
       const held = await barById(page, candidate.id);
       if (held.depart - before.depart >= 10) {
-        await page.getByRole("button", { name: "Annuler" }).click();
+        await clickAction(page, "Annuler");
         expect((await barById(page, candidate.id)).depart).toBe(before.depart);
         separate = true;
         break;
       }
-      if (held.depart !== before.depart) await page.getByRole("button", { name: "Annuler" }).click();
+      if (held.depart !== before.depart) await clickAction(page, "Annuler");
     }
     expect(separate).toBe(true);
 
@@ -298,16 +303,9 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
     expect(overlaps).toBe(false);
     if (dropped.depart !== from.depart) expect(dropped.depart % 5).toBe(0);
 
-    const pad = await page.locator("[data-dpad]").boundingBox();
-    const grip = await page.getByRole("button", { name: "Déplacer la croix" }).boundingBox();
-    expect(pad && grip).toBeTruthy();
-    await page.mouse.move(grip!.x + grip!.width / 2, grip!.y + grip!.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(grip!.x - 80, grip!.y - 80, { steps: 6 });
-    await page.mouse.up();
-    const movedPad = await page.locator("[data-dpad]").boundingBox();
-    expect(Math.abs(movedPad!.x - pad!.x)).toBeGreaterThan(20);
-    await page.getByRole("button", { name: "Fermer la croix" }).click();
+    await expect(page.locator(".da-detail [data-dpad]")).toBeVisible();
+    await expect(page.locator(".dpad")).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await expect(page.locator("[data-dpad]")).toHaveCount(0);
     await page.locator(`[data-transport-id="${sample.id}"]`).click();
     await expect(page.locator("[data-dpad]")).toBeVisible();
@@ -335,8 +333,12 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
         const px = box.width / Math.max(1, end - depart);
         const snapped = Math.round(depart / 5) * 5;
         const raw = box.x + (snapped - depart) * px + 2;
-        const left = Math.max(box.left + 2, 110);
-        const right = Math.min(box.right - 2, window.innerWidth - 8);
+        const column = document.querySelector("[data-crew-column]");
+        const scroller = document.querySelector(".gantt-scroll");
+        const columnRight = column instanceof HTMLElement ? column.getBoundingClientRect().right : box.left;
+        const edge = scroller instanceof HTMLElement ? scroller.getBoundingClientRect() : null;
+        const left = Math.max(box.left + 2, columnRight + 64);
+        const right = Math.min(box.right - 2, (edge?.right ?? window.innerWidth) - 64, window.innerWidth - 8);
         const y = box.y + box.height / 2;
         if (right - left < 4 || y < 90 || y > window.innerHeight - 90) return null;
         const x = Math.min(right, Math.max(left, raw));
@@ -345,7 +347,7 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
         return { x, y };
       });
       if (!point) {
-        await page.getByRole("button", { name: "Annuler" }).click();
+        await clickAction(page, "Annuler");
         continue;
       }
       await touch(page, "pointerdown", point.x, point.y, 21);
@@ -355,11 +357,11 @@ test("gestes émulés et croix directionnelle", async ({ page }, testInfo) => {
       await touch(page, "pointerup", point.x, point.y + 14, 21);
       const dropped = await barById(page, candidate.id);
       if (dropped.depart !== shifted.depart || dropped.crew !== shifted.crew) {
-        await page.getByRole("button", { name: "Annuler" }).click();
-        await page.getByRole("button", { name: "Annuler" }).click();
+        await clickAction(page, "Annuler");
+        await clickAction(page, "Annuler");
         continue;
       }
-      await page.getByRole("button", { name: "Annuler" }).click();
+      await clickAction(page, "Annuler");
       const undone = await barById(page, candidate.id);
       expect(undone.depart).toBe(before.depart);
       expect(await page.locator(".gantt-block").count()).toBe(blocks);
@@ -406,9 +408,9 @@ test("les flèches du clavier décalent la course", async ({ page }, testInfo) =
     } else {
       expect(back.depart % 5).toBe(0);
       expect(Math.abs(back.depart - before.depart)).toBeLessThanOrEqual(2);
-      await page.getByRole("button", { name: "Annuler" }).click();
+      await clickAction(page, "Annuler");
     }
-    await page.getByRole("button", { name: "Annuler" }).click();
+    await clickAction(page, "Annuler");
     expect((await barById(page, candidate.id)).depart).toBe(before.depart);
     movedId = candidate.id;
     break;
@@ -423,12 +425,15 @@ test("les flèches du clavier décalent la course", async ({ page }, testInfo) =
   await page.mouse.move(from.x + 36, from.y, { steps: 4 });
   await expect(page.locator("[data-gesture]")).toHaveAttribute("data-gesture", "drag");
   await page.keyboard.press("Escape");
+  await expect(page.locator("[data-return]")).toHaveCount(0);
   await page.mouse.up();
   await expect(page.locator("[data-gesture]")).toHaveAttribute("data-gesture", "idle");
   expect((await barById(page, from.id)).depart).toBe(from.depart);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + 160, from.y, { steps: 8 });
+  await expect(page.locator("[data-gesture]")).toHaveAttribute("data-gesture", "drag");
+  await page.screenshot({ path: "/opt/cursor/artifacts/dnd1_drag_1440.png", scale: "css" });
   await page.mouse.up();
   const dragged = await barById(page, from.id);
   if (dragged.depart !== from.depart) expect(dragged.depart % 5).toBe(0);
@@ -445,7 +450,7 @@ async function closeFind(page: Page) {
 
 async function openPlanning(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Planning en 1 clic" }).first().click();
+  await page.getByRole("button", { name: "Voir l'exemple" }).first().click();
   await page.getByRole("button", { name: "Ouvrir le planning" }).click();
   await expect(page.getByText("Équipage", { exact: true })).toBeVisible();
   await expect(page.locator("[data-transport-id]").first()).toBeVisible();

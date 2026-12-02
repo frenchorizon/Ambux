@@ -42,6 +42,11 @@ export interface Rules {
   pecVslMin: number;
   /** Dépose et fin de mission, après le trajet en charge. */
   dropoffMin: number;
+  /**
+   * Retard de retour, en minutes, à partir duquel le régulateur voit
+   * « Attention, beaucoup de retard ». Ce n'est pas une contrainte du solveur.
+   */
+  returnAlertMin: number;
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -56,6 +61,7 @@ export const DEFAULT_RULES: Rules = {
   pecAmbMin: 10,
   pecVslMin: 5,
   dropoffMin: 8,
+  returnAlertMin: 30,
 };
 
 export interface StaffMember {
@@ -125,6 +131,8 @@ export interface Crew {
   vehicleId?: string;
   driverId?: string;
   mateId?: string;
+  /** Motif court affiché sur la ligne du Gantt (horaire réduit, renfort). */
+  tag?: string;
 }
 
 export interface Transport {
@@ -240,6 +248,26 @@ export interface PlanStop {
   departMin: number;
 }
 
+export type ConstraintIntensity = "faible" | "moyenne" | "forte";
+
+export type DayConstraintKind = "garage" | "absence" | "horaire" | "repas" | "annulation" | "urgence" | "panne";
+
+/** Contrainte tirée pour une journée aléatoire, affichée telle quelle. */
+export interface DayConstraint {
+  id: string;
+  kind: DayConstraintKind;
+  label: string;
+  detail: string;
+  crewId?: string;
+}
+
+export interface DayNote {
+  seedLabel: string;
+  missions: number;
+  intensity: ConstraintIntensity;
+  constraints: DayConstraint[];
+}
+
 export interface GameState {
   phase: Phase;
   view: ViewId;
@@ -274,4 +302,6 @@ export interface GameState {
   staff: StaffMember[];
   missionIso: string;
   missionLabel: string;
+  /** Présent seulement après « Journée aléatoire ». La journée type n'en a pas. */
+  dayNote?: DayNote;
 }

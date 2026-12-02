@@ -12,7 +12,7 @@ test("gestes, exports, brouillon et demande vide", async ({ page }, testInfo) =>
   test.setTimeout(150_000);
   await openPlanning(page);
 
-  await expect(page.locator("[title^='Heure prévue']").first()).toBeAttached();
+  await expect(page.locator("[title^='Heure prévue']")).toHaveCount(0);
   if (testInfo.project.name === "phone") await touchRejectsOverlap(page);
   else await mouseRejectsOverlap(page);
   await expectNoOverlap(page);
@@ -98,6 +98,7 @@ test("OSRM coupé : tracé estimé et bandeau", async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   await page.addInitScript(() => localStorage.setItem("ambux.routing", "estimate"));
   await openPlanning(page);
+  await page.getByRole("button", { name: "Autres actions" }).click();
   await expect(page.getByText("Routage dégradé")).toBeVisible();
   await page.getByRole("button", { name: "Carte" }).click();
   await expect(page.getByText("Tracés estimés")).toBeVisible();
@@ -106,7 +107,7 @@ test("OSRM coupé : tracé estimé et bandeau", async ({ page }, testInfo) => {
 
 async function openPlanning(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Planning en 1 clic" }).first().click();
+  await page.getByRole("button", { name: "Voir l'exemple" }).first().click();
   await page.getByRole("button", { name: "Ouvrir le planning" }).click();
   await expect(page.getByText("Équipage", { exact: true })).toBeVisible();
 }
@@ -255,7 +256,7 @@ async function restorePlannedTime(page: Page) {
   expect(target).toBeTruthy();
   await page.locator(`[data-transport-id="${target!.id}"]`).click();
   await expect(page.getByRole("button", { name: "Heure prévue" })).toBeVisible();
-  await expect(page.getByText(/RDV \d{2}:\d{2}/)).toBeVisible();
+  await expect(page.getByText(/(RDV|Sortie) \d{2}:\d{2}/)).toBeVisible();
   const before = await barById(page, target!.id);
   await page.getByRole("button", { name: "Heure prévue" }).click();
   const after = await barById(page, target!.id);
@@ -378,13 +379,8 @@ async function restoreDraft(page: Page) {
   await page.getByRole("button", { name: "Timeline" }).click();
   await page.getByLabel("Date de mission").fill("2026-10-17");
   await expect(page.getByLabel("Date de mission")).toHaveValue("2026-10-17");
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => localStorage.getItem("ambux-drafts-v1")?.includes("2026-10-17") === true);
   await page.reload();
-  await page.goto("/#demo");
-  await page
-    .getByRole("button", { name: /courses/ })
-    .first()
-    .click();
   await expect(page.getByText("Équipage", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Date de mission")).toHaveValue("2026-10-17");
   await openDonnee(page, "Véhicules");

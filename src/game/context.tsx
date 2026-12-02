@@ -11,18 +11,24 @@ import {
   type ReactNode,
 } from "react";
 import { indexById } from "../lib/collections";
-import { useRoutingVersion, warmLegs, warmMatrix } from "../lib/routing";
+import { matrixSource, useRoutingVersion, warmLegs, warmMatrix } from "../lib/routing";
 import type { Metrics } from "./scoring";
 import { metricsFromSchedules } from "./scoring";
 import { indexLocations, scheduleFleet, type CrewSchedule } from "./schedule";
+import { optimizePlan } from "./optimizer";
 import { saveDraft } from "./persist";
+import { resumeOnLoad } from "./resume";
 import { saveRules } from "../lib/rulesStore";
+import { refreshStorageLevel, storageNotice, subscribeStorage } from "../lib/browserStore";
+import { StorageBanner } from "../components/StorageBanner";
 import { reviewIssues, type Issue } from "./review";
 import { isTracked, recordHistory } from "./history";
 import { initialState, reducer, type Action } from "./reducer";
 import type {
   Call,
+  ConstraintIntensity,
   Crew,
+  DayNote,
   Density,
   GameState,
   Location,
@@ -69,7 +75,6 @@ export interface DataValue {
   tomorrowTransports: Transport[];
   tomorrowStops: PlanStop[] | null;
   stats: Stats;
-  toast: Toast | null;
   selectedId?: string;
   crewFilter?: string;
   followNow: boolean;
@@ -79,10 +84,12 @@ export interface DataValue {
   staff: StaffMember[];
   missionIso: string;
   missionLabel: string;
+  dayNote?: DayNote;
   canUndo: boolean;
   canRedo: boolean;
   undo: () => void;
   redo: () => void;
+  capture: () => GameState;
   dispatch: Dispatch<Action>;
   metrics: Metrics;
   schedules: Map<string, CrewSchedule>;
@@ -94,18 +101,26 @@ export interface DataValue {
 
 const ClockContext = createContext<ClockValue | null>(null);
 const DataContext = createContext<DataValue | null>(null);
+const ToastContext = createContext<Toast | null>(null);
 
 export function GameProvider({ children }: { children: ReactNode }) {
-  const [state, rawDispatch] = useReducer(reducer, initialState);
+  const [state, rawDispatch] = useReducer(reducer, initialState, bootState);
   const stateRef = useRef(state);
   const pastRef = useRef<GameState[]>([]);
   const futureRef = useRef<GameState[]>([]);
   const [historyTick, setHistoryTick] = useState(0);
 
+  const capture = useCallback(() => stateRef.current, []);
+
   const dispatch = useCallback((action: Action) => {
+    if (action.type === "APPLY_BACKUP" || action.type === "RESET_BROWSER") {
+      pastRef.current = [];
+      futureRef.current = [];
+      setHistoryTick((tick) => tick + 1);
+    }
     const current = stateRef.current;
     const burst = action.type === "ASSIGN" && action.coalesce === true;
-    if (isTracked(action.type) && !burst) {
+    if (action.type !== "APPLY_BACKUP" && action.type !== "RESET_BROWSER" && isTracked(action.type) && !burst) {
       const recorded = recordHistory(pastRef.current, futureRef.current, current, action.type);
       pastRef.current = recorded.past;
       futureRef.current = recorded.future;
@@ -151,11 +166,88 @@ export function GameProvider({ children }: { children: ReactNode }) {
     };
   }, [state.seed, state.phase]);
 
+  const routedPlan = useRef("");
+  const awaitRoute = useRef(false);
+  useEffect(() => {
+    if (state.phase !== "playing") return;
+    let armed: boolean;
+    try {
+      armed = sessionStorage.getItem("ambux.autogen") === "1";
+      if (armed) sessionStorage.removeItem("ambux.autogen");
+    } catch {
+      return;
+    }
+    if (!armed) return;
+    const current = stateRef.current;
+    awaitRoute.current = true;
+    try {
+      const plan = optimizePlan({
+        crews: current.crews,
+        transports: current.transports,
+        blocks: current.blocks,
+        locations: current.locations,
+        nowMin: current.live ? current.nowMin : -1,
+        seed: current.seed,
+        rules: current.rules,
+      });
+      dispatch({ type: "APPLY_STOPS", stops: plan.stops, meals: plan.meals });
+    } catch {
+      dispatch({ type: "TOAST", tone: "bad", message: "Le calcul n'a pas abouti." });
+    }
+  }, [dispatch, state.phase, state.seed]);
+
+  useEffect(() => {
+    if (state.phase !== "playing" || !awaitRoute.current) return;
+    const source = matrixSource();
+    if (source !== "estimate" && source !== "osrm") return;
+    const key = `${state.seed}:${source}`;
+    if (routedPlan.current === key) return;
+    const current = stateRef.current;
+    if (!current.stats.optimizerApplied || current.stats.moves !== 0) return;
+    awaitRoute.current = false;
+    routedPlan.current = key;
+    try {
+      const plan = optimizePlan({
+        crews: current.crews,
+        transports: current.transports,
+        blocks: current.blocks.filter((block) => block.kind !== "repas"),
+        locations: current.locations,
+        nowMin: current.live ? current.nowMin : -1,
+        seed: current.seed,
+        rules: current.rules,
+      });
+      dispatch({ type: "APPLY_STOPS", stops: plan.stops, meals: plan.meals });
+    } catch {
+      dispatch({ type: "TOAST", tone: "bad", message: "Le calcul n'a pas abouti." });
+    }
+  }, [dispatch, routeVersion, state.phase, state.seed, state.stats.moves, state.stats.optimizerApplied]);
+
   useEffect(() => {
     if (state.phase === "briefing") return;
     saveDraft(state);
     saveRules(state.rules);
   }, [state]);
+
+  useEffect(() => {
+    let seen = storageNotice().level;
+    const onStoreChange = () => {
+      const notice = storageNotice();
+      if (notice.level === "ok") {
+        seen = "ok";
+        return;
+      }
+      if (notice.level === seen) return;
+      seen = notice.level;
+      dispatch({
+        type: "TOAST",
+        tone: notice.level === "near" ? "warn" : "bad",
+        message: notice.message,
+      });
+    };
+    const stop = subscribeStorage(onStoreChange);
+    refreshStorageLevel();
+    return stop;
+  }, [dispatch]);
 
   useEffect(() => {
     let last = performance.now();
@@ -263,7 +355,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
       tomorrowTransports: state.tomorrowTransports,
       tomorrowStops: state.tomorrowStops,
       stats: state.stats,
-      toast: state.toast,
       selectedId: state.selectedId,
       crewFilter: state.crewFilter,
       followNow: state.followNow,
@@ -273,10 +364,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
       staff: state.staff,
       missionIso: state.missionIso,
       missionLabel: state.missionLabel,
+      dayNote: state.dayNote,
       canUndo: pastRef.current.length > 0,
       canRedo: futureRef.current.length > 0,
       undo,
       redo,
+      capture,
       dispatch,
       metrics,
       schedules,
@@ -304,7 +397,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
       state.tomorrowTransports,
       state.tomorrowStops,
       state.stats,
-      state.toast,
       state.selectedId,
       state.crewFilter,
       state.followNow,
@@ -314,9 +406,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
       state.staff,
       state.missionIso,
       state.missionLabel,
+      state.dayNote,
       historyTick,
       undo,
       redo,
+      capture,
       dispatch,
       metrics,
       schedules,
@@ -329,9 +423,35 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   return (
     <ClockContext.Provider value={clock}>
-      <DataContext.Provider value={data}>{children}</DataContext.Provider>
+      <ToastContext.Provider value={state.toast}>
+        <DataContext.Provider value={data}>
+          <StorageBanner />
+          {children}
+        </DataContext.Provider>
+      </ToastContext.Provider>
     </ClockContext.Provider>
   );
+}
+
+/** Une graine dans l'adresse (`?seed=`) lance une journée aléatoire rejouable. Sinon, reprise du dernier brouillon. */
+function bootState(base: GameState): GameState {
+  if (typeof window === "undefined") return base;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const seed = params.get("seed")?.trim();
+    if (!seed) return resumeOnLoad(base);
+    const missions = Number(params.get("missions"));
+    const raw = params.get("intensite");
+    const intensity: ConstraintIntensity = raw === "faible" || raw === "moyenne" || raw === "forte" ? raw : "moyenne";
+    return reducer(base, {
+      type: "START_RANDOM",
+      seed,
+      missions: Number.isFinite(missions) && missions > 0 ? missions : 48,
+      intensity,
+    });
+  } catch {
+    return resumeOnLoad(base);
+  }
 }
 
 export function useClock(): ClockValue {
@@ -342,8 +462,12 @@ export function useClock(): ClockValue {
 
 export function useData(): DataValue {
   const value = useContext(DataContext);
-  if (!value) throw new Error("Partie indisponible");
+  if (!value) throw new Error("Planning indisponible");
   return value;
+}
+
+export function useToast(): Toast | null {
+  return useContext(ToastContext);
 }
 
 export type { GameState };

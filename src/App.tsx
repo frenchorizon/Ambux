@@ -1,4 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  ImportGuide,
+  clearImportGuideRequest,
+  importGuideRequested,
+  subscribeImportGuide,
+} from "./components/ImportGuide";
 import { CallDock } from "./components/CallDock";
 import { GameDialogs } from "./components/GameDialogs";
 import { PlanningWorkspace } from "./components/planning/PlanningWorkspace";
@@ -22,14 +28,128 @@ import { ReglagesView, SyntheseView } from "./components/WorkViews";
 import { Toaster } from "./components/Toaster";
 import { TopBar } from "./components/TopBar";
 import { Button } from "./components/ui/button";
+import { CompanyWizard, ModeBanner, ModeChoice } from "./components/ModeGate";
+import { EnterpriseNotice, LegalDocument, useLegalPage } from "./components/legal/Legal";
 import { useData } from "./game/context";
-import { matrixSource, useRoutingVersion } from "./lib/routing";
+import { DEMO_PROFILE, depotFromProfile, loadWorkspace, saveWorkspace, subscribeWorkspace } from "./game/workspace";
+import type { ModalId, ViewId } from "./game/types";
+import { RoutingNoticeHost } from "./components/RoutingPrivacy";
+import { useRoutingVersion } from "./lib/routing";
+import { usePrivateMode } from "./lib/routingPrivacy";
 
 export function App() {
-  const { phase } = useData();
-  if (phase === "briefing") return <Landing />;
-  if (phase === "report") return <Report />;
-  return <Dashboard />;
+  const legal = useLegalPage();
+  return (
+    <>
+      {legal ? <LegalDocument id={legal} /> : <AppScreen />}
+      <RoutingNoticeHost />
+      <Toaster />
+    </>
+  );
+}
+
+function AppScreen() {
+  const profile = useSyncExternalStore(subscribeWorkspace, loadWorkspace, () => null);
+  const [picking, setPicking] = useState<null | "choice" | "wizard">(null);
+  const { phase, dispatch } = useData();
+  const onChange = () => setPicking("choice");
+  const chooseDemo = () => {
+    const was = loadWorkspace()?.mode;
+    saveWorkspace(DEMO_PROFILE);
+    if (was !== "demo") dispatch({ type: "REPLAY" });
+    setPicking(null);
+  };
+
+  if (picking === "wizard") {
+    return (
+      <>
+        <ModeBanner onChange={onChange} ecran="assistant-entreprise" />
+        <CompanyWizard
+          initial={profile?.mode === "entreprise" ? profile : null}
+          onBack={() => setPicking("choice")}
+          onEnter={(next, view, modal) => enterCompany(next, view, modal, dispatch, () => setPicking(null))}
+        />
+      </>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <>
+        <EnterpriseNotice />
+        <Landing
+          onCompany={() => setPicking("wizard")}
+          choice={
+            <ModeChoice
+              embedded
+              canCancel={false}
+              onCancel={() => undefined}
+              onDemo={chooseDemo}
+              onCompany={() => setPicking("wizard")}
+            />
+          }
+        />
+      </>
+    );
+  }
+
+  if (picking === "choice") {
+    return (
+      <>
+        <ModeBanner onChange={onChange} ecran="choix-mode" />
+        <EnterpriseNotice />
+        <ModeChoice
+          canCancel
+          onCancel={() => setPicking(null)}
+          onDemo={chooseDemo}
+          onCompany={() => setPicking("wizard")}
+        />
+      </>
+    );
+  }
+
+  if (profile.mode === "entreprise" && phase === "briefing") {
+    return (
+      <>
+        <ModeBanner onChange={onChange} ecran="ouverture" />
+        <EnterpriseNotice />
+        <p className="px-4 py-6 text-sm text-muted">Ouverture de {profile.companyName}…</p>
+      </>
+    );
+  }
+
+  if (phase === "briefing") {
+    return (
+      <div className="min-h-dvh">
+        <Landing onCompany={() => setPicking("wizard")} />
+      </div>
+    );
+  }
+  if (phase === "report") {
+    return (
+      <div className="min-h-dvh bg-paper">
+        <ModeBanner onChange={onChange} ecran="bilan" />
+        <EnterpriseNotice />
+        <Report />
+      </div>
+    );
+  }
+  return <Dashboard onChangeMode={onChange} />;
+}
+
+function enterCompany(
+  profile: Parameters<typeof saveWorkspace>[0],
+  view: ViewId,
+  modal: ModalId | undefined,
+  dispatch: ReturnType<typeof useData>["dispatch"],
+  done: () => void,
+): void {
+  saveWorkspace(profile);
+  const depot = depotFromProfile(profile);
+  if (!depot) return;
+  dispatch({ type: "START_COMPANY", depot, amplitudeMin: profile.amplitudeMin, view });
+  if (modal) dispatch({ type: "OPEN_MODAL", modal });
+  done();
 }
 
 function DataScreen({ children }: { children: ReactNode }) {
@@ -52,14 +172,15 @@ function DataScreen({ children }: { children: ReactNode }) {
 
 function RoutingBanner() {
   useRoutingVersion();
-  const source = matrixSource();
-  if (source !== "estimate") return null;
-  return (
-    <div className="bg-rose-700 px-3 py-1.5 text-sm font-semibold text-white">
-      Routage dégradé : durées et kilomètres estimés, non opposables. Les courses concernées portent la mention « km
-      estimé ».
-    </div>
-  );
+  const privateMode = usePrivateMode();
+  if (privateMode) {
+    return (
+      <div className="routing-banner is-private" role="status">
+        Adresses non envoyées. Photon et OSRM sont coupés. Les kilomètres sont estimés dans ce navigateur.
+      </div>
+    );
+  }
+  return null;
 }
 
 function LiveCalls() {
@@ -68,8 +189,18 @@ function LiveCalls() {
   return <CallDock />;
 }
 
-function Dashboard() {
+function Dashboard({ onChangeMode }: { onChangeMode: () => void }) {
   const { phase, view, dispatch } = useData();
+  const profile = useSyncExternalStore(subscribeWorkspace, loadWorkspace, () => null);
+  const [guide, setGuide] = useState(importGuideRequested);
+  useEffect(() => {
+    if (guide) clearImportGuideRequest();
+  }, [guide]);
+  useEffect(() => subscribeImportGuide(() => setGuide(true)), []);
+  useEffect(() => {
+    if (view !== "reglages") setGuide(false);
+  }, [view]);
+  const showGuide = guide && profile?.mode === "entreprise";
   const [entry] = useState(claimEntry);
   const [cinema, setCinema] = useState(entry.cinema);
   const [tour, setTour] = useState(() => entry.tour && !entry.cinema && !tourSeen());
@@ -80,9 +211,9 @@ function Dashboard() {
   }, [cinema, dispatch, tour]);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-paper text-ink">
+    <div className="app-frame text-ink">
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="app-column">
         {phase === "review" && (
           <div className="flex flex-wrap items-center justify-between gap-2 bg-navy px-3 py-2 text-sm text-white">
             <span>Journée clôturée. Les feuilles restent consultables, le planning de demain aussi.</span>
@@ -91,46 +222,52 @@ function Dashboard() {
             </Button>
           </div>
         )}
-        <TopBar />
+        <EnterpriseNotice />
+        <TopBar onChangeMode={onChangeMode} />
         <RoutingBanner />
         <main className="min-h-0 flex-1">
-          {view === "gantt" && <PlanningWorkspace />}
-          {view === "carte" && (
-            <div className="h-full">
-              <MapPanel />
-            </div>
+          {showGuide ? (
+            <ImportGuide onClose={() => setGuide(false)} />
+          ) : (
+            <>
+              {view === "gantt" && <PlanningWorkspace />}
+              {view === "carte" && (
+                <div className="h-full">
+                  <MapPanel />
+                </div>
+              )}
+              {view === "file" && <UnassignedPanel />}
+              {view === "synthese" && <SyntheseView />}
+              {view === "reglages" && <ReglagesView />}
+              {view === "tomorrow" && (
+                <DataScreen>
+                  <TomorrowView />
+                </DataScreen>
+              )}
+              {view === "crews" && (
+                <DataScreen>
+                  <CrewsView />
+                </DataScreen>
+              )}
+              {view === "vehicles" && (
+                <DataScreen>
+                  <VehiclesView />
+                </DataScreen>
+              )}
+              {view === "patients" && (
+                <DataScreen>
+                  <PatientsView />
+                </DataScreen>
+              )}
+              {view === "companies" && <CompaniesView />}
+              {view === "lomaco" && <LomacoView />}
+              {view === "feuille" && <CrewSheet />}
+            </>
           )}
-          {view === "file" && <UnassignedPanel />}
-          {view === "synthese" && <SyntheseView />}
-          {view === "reglages" && <ReglagesView />}
-          {view === "tomorrow" && (
-            <DataScreen>
-              <TomorrowView />
-            </DataScreen>
-          )}
-          {view === "crews" && (
-            <DataScreen>
-              <CrewsView />
-            </DataScreen>
-          )}
-          {view === "vehicles" && (
-            <DataScreen>
-              <VehiclesView />
-            </DataScreen>
-          )}
-          {view === "patients" && (
-            <DataScreen>
-              <PatientsView />
-            </DataScreen>
-          )}
-          {view === "companies" && <CompaniesView />}
-          {view === "lomaco" && <LomacoView />}
-          {view === "feuille" && <CrewSheet />}
         </main>
         <BottomNav />
       </div>
       {phase === "playing" && <LiveCalls />}
-      <Toaster />
       <GameDialogs />
       {cinema && (
         <Cinema

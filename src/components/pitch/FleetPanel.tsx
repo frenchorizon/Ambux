@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useData } from "../../game/context";
+import { ensureDemoProfile } from "../../game/workspace";
 import { quotas } from "../../game/generate";
 import { listDrafts, loadDraft } from "../../game/persist";
 import { MAX_VEHICLES, MISSION_DATE, type Density } from "../../game/types";
@@ -16,8 +17,8 @@ export function FleetPanel() {
   const volume = amb * quota.amb + vsl * quota.vsl;
 
   return (
-    <div className="rounded-3xl border border-line bg-card p-6 shadow-sm">
-      <h2 className="text-xl font-semibold">Ouvrir une démo chiffrée</h2>
+    <div className="glass p-6 shadow-sm">
+      <h2 className="text-xl font-semibold">Choisir la flotte de l'exemple</h2>
       <p className="mt-1 text-sm text-muted">
         Mission du {MISSION_DATE}. Jusqu'à {MAX_VEHICLES} véhicules. Données fictives autour de Rouen. Amplitude 11 h.
         15 ambulance et 25 VSL décrivent une journée chargée.
@@ -46,7 +47,7 @@ export function FleetPanel() {
       </div>
       <label className="mt-4 flex items-center gap-2 text-sm">
         <input type="checkbox" checked={demo} onChange={(event) => setDemo(event.target.checked)} />
-        Scénario reproductible
+        Journée reproductible
       </label>
       <p className="mt-3 text-sm text-muted">
         Environ {volume} transports · {amb + vsl} équipages · dépôt du Petit-Quevilly.
@@ -55,6 +56,7 @@ export function FleetPanel() {
         size="lg"
         className="mt-4 w-full"
         onClick={() => {
+          ensureDemoProfile();
           sessionStorage.setItem("ambux.tour", "1");
           dispatch({
             type: "START",

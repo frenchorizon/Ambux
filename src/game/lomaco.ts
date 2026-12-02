@@ -1,6 +1,8 @@
-import { seanceReturnMin, type CrewSchedule } from "./schedule";
+import { parseMotif } from "./motif";
+import { appointmentWindow, seanceReturnMin, type CrewSchedule } from "./schedule";
 import type { Crew, Location, Patient, Posture, Rules, Transport, TransportKind, VehicleType } from "./types";
-import { geocodeAddress } from "../lib/routing";
+import { writeLocal } from "../lib/browserStore";
+import { addressForGeocode, defaultGeocoder, unknownAddressReason, workspaceCity } from "./workspace";
 import { formatMin } from "../lib/format";
 import { suggestExtraField } from "../io/mapping/suggest";
 import { checkPatient, checkPersonnel, parseAttente, readAvailability } from "../io/validators/rows";
@@ -406,7 +408,7 @@ export async function previewLomaco(
     geocode?: (query: string) => Promise<{ lat: number; lng: number; label: string } | null>;
   },
 ): Promise<LomacoPreview> {
-  const geocode = options.geocode ?? geocodeAddress;
+  const geocode = options.geocode ?? defaultGeocoder;
   const known = options.locations.slice();
   const transports: LomacoTransportRow[] = [];
   const vehicles: LomacoVehicleRow[] = [];
@@ -925,8 +927,7 @@ async function parseTransport(
     patientId,
     pickupId: depart.location.id,
     dropoffId: arrivee.location.id,
-    windowStart: clock - tolerance,
-    windowEnd: clock + tolerance,
+    ...appointmentWindow(kind, clock),
     appointmentMin: clock,
     toleranceMin: tolerance,
     posture,
@@ -965,8 +966,7 @@ async function parseTransport(
       dropoffId: depart.location.id,
       kind: "retour",
       appointmentMin: retourClock,
-      windowStart: retourClock - tolerance,
-      windowEnd: retourClock + tolerance,
+      ...appointmentWindow("retour", retourClock),
       seriesId: transport.seriesId,
       note: record.note ? `${record.note} · retour` : "Retour",
     };
@@ -1004,8 +1004,8 @@ async function resolvePlace(
   });
   if (hits.length > 1) return { ok: false, reason: `Adresse ambiguë « ${query} ».` };
   if (hits.length === 1) return { ok: true, location: hits[0]! };
-  const geo = await geocode(query.includes("Rouen") ? query : `${query}, Rouen`);
-  if (!geo) return { ok: false, reason: `Adresse inconnue « ${query} ». Aucun remplacement.` };
+  const geo = await geocode(addressForGeocode(query));
+  if (!geo) return { ok: false, reason: unknownAddressReason(query) };
   const created: Location = {
     id: `loc-${id}`,
     name: geo.label,
@@ -1013,7 +1013,7 @@ async function resolvePlace(
     kind: "domicile",
     lat: geo.lat,
     lng: geo.lng,
-    city: "Rouen",
+    city: workspaceCity(),
   };
   return { ok: true, location: created, created };
 }
@@ -1089,17 +1089,6 @@ function seriesIdOf(value: string | undefined, fallback?: string): string | unde
   if (key === "unique" || key === "u" || key === "non") return undefined;
   if (key === "serie" || key === "s" || key === "oui") return fallback || "serie";
   return text;
-}
-
-function parseMotif(value: string): "DIAL" | "KINE" | "CONS" | "ORTHO" | "RADI" | null {
-  const key = normKey(value).replace(/\s+/g, "");
-  if (!key) return null;
-  if (key.startsWith("dial")) return "DIAL";
-  if (key.startsWith("kine")) return "KINE";
-  if (key.startsWith("cons")) return "CONS";
-  if (key.startsWith("ortho")) return "ORTHO";
-  if (key.startsWith("radi")) return "RADI";
-  return null;
 }
 
 function parseBirth(value: string): { iso: string; year: number } | null {
@@ -1200,10 +1189,5 @@ function readStore<T>(key: string): T | null {
 }
 
 function writeStore(key: string, value: unknown): void {
-  try {
-    if (typeof localStorage === "undefined") return;
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* navigation privée */
-  }
+  writeLocal(key, JSON.stringify(value));
 }

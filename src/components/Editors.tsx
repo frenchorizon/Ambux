@@ -3,7 +3,8 @@ import { useData } from "../game/context";
 import { seanceReturnMin } from "../game/schedule";
 import { DAY_END, DAY_START, type Posture, type Transport, type VehicleType } from "../game/types";
 import { formatKm, formatMin, kindLabel, personName, postureLabel, vehicleLabel } from "../lib/format";
-import { geocodeAddress } from "../lib/routing";
+import { addressForGeocode, defaultGeocoder, workspaceCity } from "../game/workspace";
+import { readPrivateMode, usePrivateMode } from "../lib/routingPrivacy";
 import { CsvImport } from "./CsvImport";
 import { CrewCsvImport, VehicleCsvImport } from "./FleetCsv";
 import { Badge } from "./ui/badge";
@@ -21,7 +22,7 @@ export function CrewsView() {
         text="Ambulance : deux personnes, dont un DEA. VSL : un conducteur. L'affectation se fait ici."
       />
       <form
-        className="mb-4 flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-white p-3"
+        className="mb-4 flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-card p-3"
         onSubmit={(event) => {
           event.preventDefault();
           if (!name.trim()) return;
@@ -65,7 +66,7 @@ export function CrewsView() {
           const drivers = data.staff.filter((member) => member.role === "conducteur");
           const mates = data.staff.filter((member) => member.role === "auxiliaire" || member.dea);
           return (
-            <article key={crew.id} className="rounded-2xl border border-line bg-white p-4 shadow-sm">
+            <article key={crew.id} className="rounded-2xl border border-line bg-card p-4 shadow-sm">
               <button
                 type="button"
                 className="text-left"
@@ -141,7 +142,7 @@ export function VehiclesView() {
     <div className="h-full overflow-auto p-4">
       <PageTitle title="Véhicules" text="Ajoutez une ambulance ou un VSL : il entre en ligne avec un équipage." />
       <form
-        className="mb-4 flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-white p-3"
+        className="mb-4 flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-card p-3"
         onSubmit={(event) => {
           event.preventDefault();
           data.dispatch({ type: "ADD_VEHICLE", plate, vehicleType: kind, name });
@@ -183,7 +184,7 @@ export function VehiclesView() {
         </Button>
       </form>
       <VehicleCsvImport />
-      <div className="overflow-hidden rounded-2xl border border-line bg-white">
+      <div className="overflow-hidden rounded-2xl border border-line bg-card">
         <table className="w-full text-sm">
           <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">
             <tr>
@@ -231,7 +232,7 @@ export function VehiclesView() {
                   <td className="pr-3 text-right">
                     <button
                       type="button"
-                      className="text-xs font-semibold text-rose-700"
+                      className="text-xs font-semibold text-alert"
                       onClick={() => data.dispatch({ type: "REMOVE_VEHICLE", id: vehicle.id })}
                     >
                       Retirer
@@ -267,9 +268,9 @@ export function PatientsView() {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Nom du patient"
-        className="mb-3 h-10 max-w-sm rounded-lg border border-line bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-brand/30"
+        className="mb-3 h-10 max-w-sm rounded-lg border border-line bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-brand/30"
       />
-      <div className="min-h-0 flex-1 overflow-auto rounded-2xl border border-line bg-white">
+      <div className="min-h-0 flex-1 overflow-auto rounded-2xl border border-line bg-card">
         {rows.map((patient) => {
           const home = data.locMap.get(patient.addressId);
           const open = editId === patient.id;
@@ -307,6 +308,9 @@ function PatientForm({ patientId, onDone }: { patientId: string; onDone: () => v
   const [note, setNote] = useState(patient?.note ?? "");
   const [mobility, setMobility] = useState<Posture>(patient?.mobility ?? "assis");
   const [address, setAddress] = useState(home ? `${home.name}, ${home.city}` : "");
+  const [lat, setLat] = useState(home ? String(home.lat) : "");
+  const [lng, setLng] = useState(home ? String(home.lng) : "");
+  const privateMode = usePrivateMode();
   if (!patient) return null;
   return (
     <form
@@ -316,20 +320,58 @@ function PatientForm({ patientId, onDone }: { patientId: string; onDone: () => v
         void (async () => {
           let location = home;
           if (address.trim() && address.trim() !== (home ? `${home.name}, ${home.city}` : "")) {
-            const hit = await geocodeAddress(address.trim());
-            if (hit) {
+            const city = workspaceCity();
+            if (privateMode) {
+              const latitude = parseCoord(lat);
+              const longitude = parseCoord(lng);
+              if (
+                latitude == null ||
+                longitude == null ||
+                latitude < -90 ||
+                latitude > 90 ||
+                longitude < -180 ||
+                longitude > 180
+              ) {
+                data.dispatch({
+                  type: "TOAST",
+                  message: "Saisissez la latitude et la longitude. Aucune adresse n'est envoyée.",
+                  tone: "warn",
+                });
+                return;
+              }
               location = {
                 id: `adr-${patient.id}`,
-                name: hit.label,
-                short: hit.label,
+                name: address.trim(),
+                short: address.trim(),
                 kind: "domicile",
-                lat: hit.lat,
-                lng: hit.lng,
-                city: "Rouen",
+                lat: latitude,
+                lng: longitude,
+                city,
               };
             } else {
-              data.dispatch({ type: "TOAST", message: "Adresse introuvable autour de Rouen.", tone: "warn" });
-              return;
+              const hit = await defaultGeocoder(addressForGeocode(address.trim()));
+              if (hit) {
+                location = {
+                  id: `adr-${patient.id}`,
+                  name: hit.label,
+                  short: hit.label,
+                  kind: "domicile",
+                  lat: hit.lat,
+                  lng: hit.lng,
+                  city,
+                };
+              } else {
+                data.dispatch({
+                  type: "TOAST",
+                  message: readPrivateMode()
+                    ? "Mode privé : saisissez la latitude et la longitude. Aucune adresse n'est envoyée."
+                    : city
+                      ? `Adresse introuvable autour de ${city}.`
+                      : "Adresse introuvable.",
+                  tone: "warn",
+                });
+                return;
+              }
             }
           }
           data.dispatch({
@@ -361,6 +403,29 @@ function PatientForm({ patientId, onDone }: { patientId: string; onDone: () => v
         className="h-9 rounded-lg border border-line px-2 text-sm sm:col-span-2"
         placeholder="Adresse"
       />
+      {privateMode && (
+        <>
+          <input
+            aria-label="Latitude"
+            inputMode="decimal"
+            value={lat}
+            onChange={(event) => setLat(event.target.value)}
+            className="h-11 rounded-lg border border-line px-2 text-sm"
+            placeholder="Latitude"
+          />
+          <input
+            aria-label="Longitude"
+            inputMode="decimal"
+            value={lng}
+            onChange={(event) => setLng(event.target.value)}
+            className="h-11 rounded-lg border border-line px-2 text-sm"
+            placeholder="Longitude"
+          />
+          <p className="text-xs text-muted sm:col-span-2">
+            Adresses non envoyées. Les coordonnées restent dans ce navigateur.
+          </p>
+        </>
+      )}
       <select
         value={mobility}
         onChange={(event) => setMobility(event.target.value as Posture)}
@@ -409,13 +474,13 @@ export function TomorrowView() {
         <Button variant="secondary" onClick={() => data.dispatch({ type: "PLACE_MEALS" })}>
           Placer les repas
         </Button>
-        <Button variant="secondary" onClick={() => data.dispatch({ type: "CLEAR_DEMAND" })}>
+        <Button variant="danger" onClick={() => data.dispatch({ type: "CLEAR_DEMAND" })}>
           Vider la demande
         </Button>
       </div>
       {openForm && <TransportForm sites={sites} homes={homes} onDone={() => setOpenForm(false)} />}
       <CsvImport />
-      <div className="overflow-hidden rounded-2xl border border-line bg-white">
+      <div className="overflow-hidden rounded-2xl border border-line bg-card">
         {data.transports.length === 0 && (
           <p className="p-4 text-sm text-muted">Aucune course. Ajoutez-en une ou importez un fichier.</p>
         )}
@@ -456,7 +521,7 @@ export function TomorrowView() {
                 </button>
                 <button
                   type="button"
-                  className="text-xs font-semibold text-rose-700"
+                  className="text-xs font-semibold text-alert"
                   onClick={() => data.dispatch({ type: "REMOVE_TRANSPORT", id: transport.id })}
                 >
                   Retirer
@@ -474,7 +539,7 @@ export function TomorrowView() {
           Reprendre au jour suivant
         </Button>
       </div>
-      <div className="overflow-hidden rounded-2xl border border-line bg-white">
+      <div className="overflow-hidden rounded-2xl border border-line bg-card">
         {data.tomorrowItems.length === 0 && (
           <p className="p-4 text-sm text-muted">Aucune série habituelle (dialyse, aller-retour) sur cette journée.</p>
         )}
@@ -521,7 +586,7 @@ function TransportForm({
   const [note, setNote] = useState("");
   return (
     <form
-      className="mb-4 grid gap-2 rounded-2xl border border-line bg-white p-3 sm:grid-cols-3"
+      className="mb-4 grid gap-2 rounded-2xl border border-line bg-card p-3 sm:grid-cols-3"
       onSubmit={(event) => {
         event.preventDefault();
         const [hours, minutes] = time.split(":").map(Number);
@@ -699,6 +764,11 @@ function TransportForm({
       </Button>
     </form>
   );
+}
+
+function parseCoord(value: string): number | null {
+  const parsed = Number(value.trim().replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function clockOf(value: string): number {

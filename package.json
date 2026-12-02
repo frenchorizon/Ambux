@@ -1,7 +1,7 @@
 {
   "name": "ambux-regulateur",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.9.0-beta.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5280 --strictPort",
@@ -13,6 +13,7 @@
     "test:unit": "tsx --test scripts/*.test.ts",
     "e2e": "playwright test",
     "preview": "vite preview --host 0.0.0.0 --port 5280 --strictPort",
+    "standalone": "node scripts/standalone.mjs",
     "sim": "tsx scripts/simcheck.ts",
     "test": "npm run test:unit && playwright test"
   },

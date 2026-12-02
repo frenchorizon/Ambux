@@ -1,12 +1,14 @@
 import { CREW_COLORS } from "../data/world";
 import { pickMealSlot } from "./breaks";
 import { generateDay } from "./generate";
+import { clampMissions, constraintSummary, freshSeedLabel, randomDay } from "./randomDay";
 import { applyUnavailability, placeTransport, planRipple, reoptimizeStable, rippleMessage } from "./imprevus";
 import {
   bestSlotFor,
   findPauseStart,
   indexLocations,
   plannedPickup,
+  appointmentWindow,
   previewPlacement,
   scheduleFleet,
   seanceReturnMin,
@@ -16,6 +18,7 @@ import {
 } from "./schedule";
 import type {
   Call,
+  ConstraintIntensity,
   Density,
   GameState,
   Location,
@@ -32,7 +35,9 @@ import type {
   VehicleType,
   ViewId,
 } from "./types";
+import { pauseResume } from "../lib/browserStore";
 import { loadRules } from "../lib/rulesStore";
+import { clampAmplitude } from "./workspace";
 import { shiftForIndex } from "./shifts";
 import { addIsoDays, formatMin, labelForIso, personName } from "../lib/format";
 import { DAY_END, DAY_START, DEFAULT_RULES, MAX_VEHICLES, MISSION_DATE, MISSION_ISO } from "./types";
@@ -42,6 +47,8 @@ export type Choice = "accept" | "refuse" | "expire";
 
 export type Action =
   | { type: "START"; amb: number; vsl: number; density: Density; seed: number }
+  | { type: "START_COMPANY"; depot: Location; amplitudeMin: number; view?: ViewId }
+  | { type: "START_RANDOM"; seed: string; missions: number; intensity: ConstraintIntensity }
   | { type: "TICK"; dt: number }
   | { type: "PAUSE" }
   | { type: "SET_SPEED"; speed: Speed }
@@ -91,7 +98,9 @@ export type Action =
         retour?: Transport;
       }[];
     }
-  | { type: "RESTORE"; snapshot: DraftSnapshot }
+  | { type: "RESTORE"; snapshot: DraftSnapshot; quiet?: boolean }
+  | { type: "APPLY_BACKUP"; state: GameState }
+  | { type: "RESET_BROWSER" }
   | { type: "NOTE_EXPORT"; message?: string }
   | { type: "REMOVE_TRANSPORT"; id: string }
   | { type: "NOTE_OPTIMIZER" }
@@ -223,6 +232,81 @@ export function reducer(state: GameState, action: Action): GameState {
         },
       };
     }
+    case "START_COMPANY": {
+      return withToast(
+        {
+          ...initialState,
+          phase: "playing",
+          view: action.view ?? "reglages",
+          ambCount: 0,
+          vslCount: 0,
+          locations: [action.depot],
+          rules: { ...loadRules(), amplitudeMin: clampAmplitude(action.amplitudeMin) },
+          live: false,
+          paused: true,
+          toastSeq: state.toastSeq,
+        },
+        "Espace prêt. Ajoutez les équipages, les véhicules et la demande, ou importez un fichier.",
+        "info",
+      );
+    }
+    case "START_RANDOM": {
+      const rules = loadRules();
+      const missions = clampMissions(action.missions);
+      const seedLabel = action.seed.trim() || freshSeedLabel();
+      const world = randomDay({ seedLabel, missions, intensity: action.intensity, rules });
+      const fleet = fleetOf(world.crews);
+      const size = {
+        amb: world.crews.filter((crew) => crew.vehicleType === "ambulance").length,
+        vsl: world.crews.filter((crew) => crew.vehicleType === "vsl").length,
+      };
+      return {
+        ...initialState,
+        ...world,
+        rules,
+        crews: fleet.crews.map((crew, index) => {
+          const src = world.crews[index]!;
+          return {
+            ...crew,
+            shiftStart: src.shiftStart,
+            shiftEnd: src.shiftEnd,
+            mate: src.mate,
+            mateId: src.mate.trim() ? crew.mateId : undefined,
+            tag: src.tag,
+            dea: src.vehicleType === "ambulance",
+          };
+        }),
+        vehicles: fleet.vehicles.map((vehicle) => {
+          const src = world.crews.find((crew) => vehicle.id === `veh-${crew.id}`);
+          const garaged =
+            src != null &&
+            world.blocks.some(
+              (block) =>
+                block.crewId === src.id &&
+                block.label === "Garage" &&
+                block.startMin <= src.shiftStart + 1 &&
+                block.endMin >= src.shiftEnd - 1,
+            );
+          return garaged ? { ...vehicle, active: false, availability: "Garage" } : vehicle;
+        }),
+        staff: fleet.staff.filter((person) => person.name.trim() !== ""),
+        dayNote: world.dayNote,
+        live: false,
+        phase: "playing",
+        view: "gantt",
+        modal: null,
+        ambCount: size.amb,
+        vslCount: size.vsl,
+        nowMin: DAY_START,
+        paused: true,
+        speed: 1,
+        regulationMs: 0,
+        tomorrowStops: null,
+        toastSeq: 1,
+        followNow: false,
+        toast: { id: 1, tone: "info", message: constraintSummary(world.dayNote, world.transports.length) },
+      };
+    }
     case "TICK": {
       if (state.phase !== "playing" || !state.live) return state;
       const regulationMs = state.regulationMs + action.dt;
@@ -286,7 +370,19 @@ export function reducer(state: GameState, action: Action): GameState {
     case "IMPORT_BATCH":
       return importBatch(state, action.rows);
     case "RESTORE":
-      return restoreDraft(state, action.snapshot);
+      return restoreDraft(state, action.snapshot, action.quiet === true);
+    case "APPLY_BACKUP":
+      return withToast(
+        { ...action.state, live: false, paused: true, modal: null, toastSeq: state.toastSeq + 1 },
+        "Sauvegarde importée.",
+        "ok",
+      );
+    case "RESET_BROWSER":
+      return withToast(
+        { ...initialState, toastSeq: state.toastSeq + 1 },
+        "Données Ambux effacées de ce navigateur.",
+        "info",
+      );
     case "NOTE_EXPORT":
       return withToast(
         {
@@ -369,6 +465,7 @@ export function reducer(state: GameState, action: Action): GameState {
     case "DISMISS_TOAST":
       return { ...state, toast: null };
     case "REPLAY":
+      pauseResume();
       return { ...initialState, toastSeq: state.toastSeq };
     default:
       return state;
@@ -884,13 +981,13 @@ function sendLomaco(state: GameState): GameState {
         {
           id: `lomaco-ok-${state.toastSeq}`,
           atMin: state.nowMin,
-          message: "Accusé Lomaco : synchronisation terminée (démo).",
+          message: "Export noté ici. Aucun envoi vers Lomaco.",
           ok: true,
         },
       ],
       stats: { ...state.stats, lomacoSends: state.stats.lomacoSends + 1 },
     },
-    `${state.crews.length} feuilles de route envoyées vers Lomaco.`,
+    "Export noté dans ce navigateur. Aucun envoi.",
     "ok",
   );
 }
@@ -1040,8 +1137,7 @@ function applyRules(state: GameState, rules: Rules): GameState {
       ...transport,
       appointmentMin: appointment,
       toleranceMin: rules.toleranceMin,
-      windowStart: appointment - rules.toleranceMin,
-      windowEnd: appointment + rules.toleranceMin,
+      ...appointmentWindow(transport.kind, appointment),
     };
   });
   return placeMeals({ ...state, rules, crews, transports });
@@ -1071,27 +1167,30 @@ function importBatch(
   );
 }
 
-function restoreDraft(state: GameState, snapshot: DraftSnapshot): GameState {
-  return withToast(
-    {
-      ...initialState,
-      ...snapshot,
-      phase: "playing",
-      view: "gantt",
-      modal: null,
-      live: false,
-      paused: true,
-      nowMin: DAY_START,
-      followNow: false,
-      toastSeq: state.toastSeq + 1,
-      selectedId: undefined,
-      rules: { ...DEFAULT_RULES, ...snapshot.rules },
-      missionIso: snapshot.missionIso || MISSION_ISO,
-      missionLabel: snapshot.missionDate || labelForIso(snapshot.missionIso || MISSION_ISO),
-    },
-    `Brouillon v${snapshot.version} repris · ${snapshot.missionDate}.`,
-    "ok",
-  );
+function restoreDraft(state: GameState, snapshot: DraftSnapshot, quiet: boolean): GameState {
+  const next: GameState = {
+    ...initialState,
+    ...snapshot,
+    phase: "playing",
+    view: "gantt",
+    modal: null,
+    live: false,
+    paused: true,
+    nowMin: DAY_START,
+    followNow: false,
+    toast: null,
+    toastSeq: state.toastSeq,
+    selectedId: undefined,
+    rules: { ...DEFAULT_RULES, ...snapshot.rules },
+    missionIso: snapshot.missionIso || MISSION_ISO,
+    missionLabel: snapshot.missionDate || labelForIso(snapshot.missionIso || MISSION_ISO),
+  };
+  if (quiet) return next;
+  return withToast(next, `Brouillon v${snapshot.version} repris · ${snapshot.missionDate}.`, "ok");
+}
+
+function baseDepotId(state: GameState): string {
+  return state.crews[0]?.baseId ?? state.locations.find((location) => location.kind === "depot")?.id ?? "depot-sud";
 }
 
 function addVehicle(
@@ -1135,7 +1234,7 @@ function addVehicle(
     plate: clean,
     vehicleName: vehicle.name,
     color: CREW_COLORS[index % CREW_COLORS.length]!,
-    baseId: state.crews[0]?.baseId ?? "depot-sud",
+    baseId: baseDepotId(state),
     ...shiftForIndex(index, state.rules.amplitudeMin),
     delayUntil: 0,
     dea: vehicleType === "ambulance" && Boolean(driver?.dea || mate?.dea),
@@ -1296,8 +1395,7 @@ function linkSeance(transports: readonly Transport[], aller: Transport, toleranc
     kind: outbound.kind.startsWith("dialyse") ? "dialyse_retour" : "retour",
     appointmentMin: back,
     toleranceMin: tolerance,
-    windowStart: back - tolerance,
-    windowEnd: back + tolerance,
+    ...appointmentWindow("retour", back),
     seriesId,
     stayMin: undefined,
     crewId: previous?.crewId,
@@ -1432,7 +1530,7 @@ function pushImportedVehicle(
     plate: clean,
     vehicleName: vehicle.name,
     color: CREW_COLORS[index % CREW_COLORS.length]!,
-    baseId: state.crews[0]?.baseId ?? "depot-sud",
+    baseId: baseDepotId(state),
     ...shiftForIndex(index, state.rules.amplitudeMin),
     delayUntil: 0,
     dea: false,
