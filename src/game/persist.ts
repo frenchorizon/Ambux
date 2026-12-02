@@ -31,6 +31,7 @@ export interface DraftSnapshot {
   lomaco: GameState["lomaco"];
   /** Présent seulement pour un brouillon écrit en mode entreprise. */
   origin?: "entreprise";
+  dayNote?: GameState["dayNote"];
 }
 
 export interface DraftSummary {
@@ -69,6 +70,7 @@ function fingerprint(state: GameState): string {
       crew.plate,
       crew.driverId ?? "",
       crew.mateId ?? "",
+      crew.tag ?? "",
     ]),
     b: blocks.map((block) => [block.id, block.startMin, block.endMin, block.crewId]),
     r: state.rules,
@@ -158,6 +160,7 @@ export function saveDraft(state: GameState): number | null {
     calls: state.calls,
     lomaco: state.lomaco,
     ...(origin ? { origin } : {}),
+    dayNote: state.dayNote,
   };
   const kept = [...drafts, next].slice(-MAX_VERSIONS);
   if (!writeAll(kept)) return null;

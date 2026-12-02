@@ -200,6 +200,9 @@ const CrewRow = memo(function CrewRow({
   });
   const schedule = schedules.get(crew.id);
   const crewBlocks = blocks.filter((block) => block.crewId === crew.id);
+  const offBlock = crewBlocks.find((block) => block.kind === "absence" || block.kind === "panne");
+  const motif = offBlock?.label || crew.tag;
+  const rowOff = offBlock != null && offBlock.startMin <= crew.shiftStart + 5 && offBlock.endMin >= crew.shiftEnd - 5;
   const meal = crewBlocks.find((block) => block.kind === "repas");
   const mealWarn = mealIssue(meal, rules);
   const needle = query.trim().toLowerCase();
@@ -219,17 +222,18 @@ const CrewRow = memo(function CrewRow({
   const family = crew.driver.split(" ").slice(-1)[0] ?? crew.driver;
   const tint = CREW_TINTS[Math.abs(hashHue(crew.id)) % CREW_TINTS.length] ?? CREW_TINTS[0];
   return (
-    <div className="da-gantt-row flex">
+    <div className={cn("da-gantt-row flex", rowOff && "gantt-row-off")} data-constraint={motif || undefined}>
       <div
         className="da-gantt-crew sticky left-0 z-20 flex items-center gap-2 px-2"
         style={{ width: label, height: rowH }}
-        title={`${crew.driver}${crew.mate ? ` · ${crew.mate}` : ""} · ${formatMin(crew.shiftStart)}–${formatMin(crew.shiftEnd)}`}
+        title={`${crew.driver}${crew.mate ? ` · ${crew.mate}` : ""} · ${formatMin(crew.shiftStart)}–${formatMin(crew.shiftEnd)}${motif ? ` · ${motif}` : ""}`}
       >
         <span className="da-crew-edge" style={{ background: tint }} />
         <span className="min-w-0">
           <span className="block truncate text-[13px] leading-tight text-muted">{crew.code}</span>
           <span className="da-crew-family block truncate text-[13px] leading-tight">{family}</span>
-          {mealWarn && <span className="block truncate text-[13px] text-muted">{mealWarn}</span>}
+          {motif && <span className="block truncate text-[13px] text-muted">{motif}</span>}
+          {mealWarn && !rowOff && <span className="block truncate text-[13px] text-muted">{mealWarn}</span>}
         </span>
       </div>
       <div
@@ -249,10 +253,14 @@ const CrewRow = memo(function CrewRow({
         {crewBlocks.map((block) => (
           <div
             key={block.id}
-            title={block.kind === "repas" ? "Pause repas obligatoire" : block.label}
+            title={block.kind === "repas" && block.label === "Repas" ? "Pause repas obligatoire" : block.label}
             className={cn(
               "absolute flex items-center overflow-hidden rounded-md px-1 text-[13px] font-semibold",
-              block.kind === "repas" ? "da-repas" : "da-gap",
+              block.kind === "repas"
+                ? "da-repas"
+                : block.kind === "absence" || block.kind === "panne"
+                  ? "gantt-hatch border border-dashed border-line"
+                  : "da-gap",
             )}
             style={{
               top: barTop,
