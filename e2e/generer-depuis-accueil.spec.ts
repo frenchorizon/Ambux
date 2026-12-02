@@ -1,7 +1,9 @@
+import { join } from "node:path";
+import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
-const RELEASE = "/opt/cursor/artifacts/releases/ambux-v0.9.0-alpha.3-da.html";
+const RELEASE = join(process.env.AMBUX_RELEASE_DIR ?? "/opt/cursor/artifacts/releases", "ambux-v0.9.0-alpha.3-da.html");
 
 async function froid(page: Page): Promise<void> {
   await page.addInitScript(() => {

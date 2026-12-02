@@ -34,5 +34,11 @@ jobs:
         run: npm run build
       - name: playwright browsers
         run: npx playwright install --with-deps chrome webkit
+      - name: HTML autonome pour le test de génération à froid
+        run: npm run standalone -- ambux-v0.9.0-alpha.3-da.html
+        env:
+          AMBUX_RELEASE_DIR: ${{ runner.temp }}/releases
       - name: playwright
         run: npm run e2e
+        env:
+          AMBUX_RELEASE_DIR: ${{ runner.temp }}/releases

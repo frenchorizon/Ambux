@@ -9,7 +9,7 @@ import { build } from "vite";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(root, "dist-standalone");
-const releaseDir = "/opt/cursor/artifacts/releases";
+const releaseDir = process.env.AMBUX_RELEASE_DIR ?? "/opt/cursor/artifacts/releases";
 const requested = process.argv[2];
 const releaseName = requested ?? "ambux-v0.9.0-alpha.3.html";
 if (requested && !/^ambux-[\w.-]+\.html$/.test(requested)) {
