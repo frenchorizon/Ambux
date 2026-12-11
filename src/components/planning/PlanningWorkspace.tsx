@@ -22,7 +22,7 @@ import {
 } from "../../game/schedule";
 import { motifLabel } from "../../game/motif";
 import { DAY_START } from "../../game/types";
-import heroPng from "../../assets/hero/hero.png";
+import heroWebp from "../../assets/hero/hero.webp";
 import { formatKm, formatMin, personName, postureLabel } from "../../lib/format";
 import { Button } from "../ui/button";
 import {
@@ -750,7 +750,7 @@ export function PlanningWorkspace() {
       data-gesture={gesture}
       data-keyboard={isKeyboardDrag(drag) ? "1" : undefined}
     >
-      <div className="da-gantt-photo" style={{ backgroundImage: `url(${heroPng})` }} aria-hidden="true" />
+      <div className="da-gantt-photo" style={{ backgroundImage: `url(${heroWebp})` }} aria-hidden="true" />
       <div className="da-gantt-veil" aria-hidden="true" />
       <p className="sr-only" aria-live="polite" aria-atomic="true" data-live="keyboard">
         {live}
