@@ -8,11 +8,16 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("sur téléphone, le toast ne couvre ni la règle des heures ni les équipages du Gantt", async ({ page }, testInfo) => {
+test("sur téléphone, le toast ne couvre ni la règle des heures ni les équipages du Gantt", async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name === "desktop", "La barre d'onglets du bas n'existe qu'en dessous de 1025 px.");
   await openPlanning(page);
   await showTimeline(page);
-  await page.getByRole("status").waitFor({ state: "hidden", timeout: 8_000 }).catch(() => undefined);
+  await page
+    .getByRole("status")
+    .waitFor({ state: "hidden", timeout: 8_000 })
+    .catch(() => undefined);
   await openMenu(page, "Annuler");
 
   const toast = page.getByRole("status");
