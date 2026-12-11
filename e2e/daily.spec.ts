@@ -89,8 +89,8 @@ test("une tuile en erreur bascule vers un autre fond", async ({ page }, testInfo
     .poll(() => seen.some((url) => url.includes("openstreetmap.de") || url.includes("openstreetmap.fr")))
     .toBeTruthy();
   expect(seen.join("\n")).not.toMatch(/apikey|cartocdn/i);
-  const src = (await page.locator("img.leaflet-tile").first().getAttribute("src")) ?? "";
-  expect(src).not.toMatch(/apikey|tile\.openstreetmap\.org/i);
+  // Le nouveau fond remplace l'ancien après la première requête de repli : on attend, sans lire une seule fois.
+  await expect(page.locator("img.leaflet-tile").first()).not.toHaveAttribute("src", /apikey|tile\.openstreetmap\.org/i);
 });
 
 test("OSRM coupé : tracé estimé et bandeau", async ({ page }, testInfo) => {
