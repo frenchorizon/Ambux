@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 
 export type PadDir = "up" | "down" | "left" | "right";
 
@@ -24,7 +24,9 @@ export function DPad({
 }) {
   const repeatRef = useRef<{ timeout: number; interval: number } | null>(null);
   const nudgeRef = useRef(onNudge);
-  nudgeRef.current = onNudge;
+  useLayoutEffect(() => {
+    nudgeRef.current = onNudge;
+  });
 
   useEffect(() => () => stopRepeat(repeatRef), []);
 

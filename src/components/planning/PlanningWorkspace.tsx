@@ -113,7 +113,9 @@ export function PlanningWorkspace() {
   });
   const bag = useRef({ data, clock, pxPerMin });
   const nudgeRef = useRef<(dir: PadDir, coalesce: boolean) => void>(() => {});
-  liveRef.current = setLive;
+  useLayoutEffect(() => {
+    liveRef.current = setLive;
+  });
   useEffect(() => {
     bag.current = { data, clock, pxPerMin };
   });
@@ -598,9 +600,13 @@ export function PlanningWorkspace() {
     setPendingId(transportId);
     setGesture("pending");
   };
-  startRef.current = start;
+  useLayoutEffect(() => {
+    startRef.current = start;
+  });
 
-  nudgeRef.current = (dir, coalesce) => nudgeMission(dir, coalesce, data, clock.nowMin, setNote);
+  useLayoutEffect(() => {
+    nudgeRef.current = (dir, coalesce) => nudgeMission(dir, coalesce, data, clock.nowMin, setNote);
+  });
 
   keyboardApi.current = {
     grab(id: string) {
