@@ -942,6 +942,20 @@ export function ReviewSheet({ onClose }: { onClose: () => void }) {
 }
 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    // Phase de capture : Échap ferme la feuille sans passer par le geste du Gantt (annuler le drag, désélectionner).
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.stopPropagation();
+      closeRef.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   return (
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-navy/40 sm:items-center"
