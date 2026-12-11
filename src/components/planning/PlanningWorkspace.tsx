@@ -115,7 +115,7 @@ export function PlanningWorkspace() {
   const nudgeRef = useRef<(dir: PadDir, coalesce: boolean) => void>(() => {});
   useLayoutEffect(() => {
     liveRef.current = setLive;
-  });
+  }, []);
   useEffect(() => {
     bag.current = { data, clock, pxPerMin };
   });
