@@ -666,6 +666,20 @@ html.dark textarea::placeholder {
   pointer-events: none;
 }
 
+/* Téléphone et tablette : la barre d'onglets est en bas, le toast se pose juste au-dessus
+   plutôt que sur la règle des heures et les noms d'équipage du Gantt. */
+@media (max-width: 1024px) {
+  .toast-dock {
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
+    padding: 0 12px;
+  }
+
+  .toast-dock > * {
+    max-width: 100%;
+  }
+}
+
 @supports not (backdrop-filter: blur(1px)) {
   .glass {
     background: var(--glass-fallback);

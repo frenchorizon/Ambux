@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { useClock, useData } from "../../game/context";
 import { displayedDepart, isReturnKind, returnDelayMin, snap5, visualParts, type Leg } from "../../game/schedule";
 import { DAY_END, DAY_START, type Crew, type Transport } from "../../game/types";
@@ -60,7 +60,9 @@ export function GanttBoard({
   }, []);
 
   const dragLive = useRef(drag);
-  dragLive.current = drag;
+  useLayoutEffect(() => {
+    dragLive.current = drag;
+  });
   const onTip = useCallback((next: { x: number; y: number; transportId: string } | null) => {
     if (dragLive.current) return;
     setTip(next);

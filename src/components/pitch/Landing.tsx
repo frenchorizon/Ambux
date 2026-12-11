@@ -1,7 +1,6 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
 import heroAvif from "../../assets/hero/hero.avif";
-import heroPng from "../../assets/hero/hero.png";
 import heroWebp from "../../assets/hero/hero.webp";
 import { DEMO_MEASURE } from "../../data/demoFacts";
 import { useData } from "../../game/context";
@@ -114,8 +113,7 @@ export function Landing({ choice, onCompany }: { choice?: ReactNode; onCompany?:
           <section className="da-hero-card" aria-label="Introduction">
             <picture className="da-hero-picture">
               <source srcSet={heroAvif} type="image/avif" />
-              <source srcSet={heroWebp} type="image/webp" />
-              <img className="da-hero-bg" src={heroPng} alt="" />
+              <img className="da-hero-bg" src={heroWebp} alt="" />
             </picture>
             <div className="da-veil" aria-hidden="true" />
             <header className="da-hero-top">

@@ -22,7 +22,7 @@ import {
 } from "../../game/schedule";
 import { motifLabel } from "../../game/motif";
 import { DAY_START } from "../../game/types";
-import heroPng from "../../assets/hero/hero.png";
+import heroWebp from "../../assets/hero/hero.webp";
 import { formatKm, formatMin, personName, postureLabel } from "../../lib/format";
 import { Button } from "../ui/button";
 import {
@@ -113,7 +113,9 @@ export function PlanningWorkspace() {
   });
   const bag = useRef({ data, clock, pxPerMin });
   const nudgeRef = useRef<(dir: PadDir, coalesce: boolean) => void>(() => {});
-  liveRef.current = setLive;
+  useLayoutEffect(() => {
+    liveRef.current = setLive;
+  }, []);
   useEffect(() => {
     bag.current = { data, clock, pxPerMin };
   });
@@ -598,9 +600,13 @@ export function PlanningWorkspace() {
     setPendingId(transportId);
     setGesture("pending");
   };
-  startRef.current = start;
+  useLayoutEffect(() => {
+    startRef.current = start;
+  });
 
-  nudgeRef.current = (dir, coalesce) => nudgeMission(dir, coalesce, data, clock.nowMin, setNote);
+  useLayoutEffect(() => {
+    nudgeRef.current = (dir, coalesce) => nudgeMission(dir, coalesce, data, clock.nowMin, setNote);
+  });
 
   keyboardApi.current = {
     grab(id: string) {
@@ -750,7 +756,7 @@ export function PlanningWorkspace() {
       data-gesture={gesture}
       data-keyboard={isKeyboardDrag(drag) ? "1" : undefined}
     >
-      <div className="da-gantt-photo" style={{ backgroundImage: `url(${heroPng})` }} aria-hidden="true" />
+      <div className="da-gantt-photo" style={{ backgroundImage: `url(${heroWebp})` }} aria-hidden="true" />
       <div className="da-gantt-veil" aria-hidden="true" />
       <p className="sr-only" aria-live="polite" aria-atomic="true" data-live="keyboard">
         {live}
@@ -942,6 +948,20 @@ export function ReviewSheet({ onClose }: { onClose: () => void }) {
 }
 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    // Phase de capture : Échap ferme la feuille sans passer par le geste du Gantt (annuler le drag, désélectionner).
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.stopPropagation();
+      closeRef.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   return (
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-navy/40 sm:items-center"

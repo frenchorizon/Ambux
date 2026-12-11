@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   ImportGuide,
   clearImportGuideRequest,
@@ -6,25 +6,10 @@ import {
   subscribeImportGuide,
 } from "./components/ImportGuide";
 import { CallDock } from "./components/CallDock";
-import { GameDialogs } from "./components/GameDialogs";
 import { PlanningWorkspace } from "./components/planning/PlanningWorkspace";
-import { MapPanel } from "./components/planning/MapPanel";
 import { UnassignedPanel } from "./components/planning/UnassignedPanel";
-import { Report } from "./components/Report";
-import {
-  CompaniesView,
-  CrewsView,
-  LomacoView,
-  PatientsView,
-  TomorrowView,
-  VehiclesView,
-} from "./components/SecondaryViews";
-import { Cinema } from "./components/pitch/Cinema";
-import { CrewSheet } from "./components/pitch/CrewSheet";
 import { Landing } from "./components/pitch/Landing";
-import { Tour } from "./components/pitch/Tour";
 import { BottomNav, Sidebar } from "./components/Sidebar";
-import { ReglagesView, SyntheseView } from "./components/WorkViews";
 import { Toaster } from "./components/Toaster";
 import { TopBar } from "./components/TopBar";
 import { Button } from "./components/ui/button";
@@ -36,6 +21,23 @@ import type { ModalId, ViewId } from "./game/types";
 import { RoutingNoticeHost } from "./components/RoutingPrivacy";
 import { useRoutingVersion } from "./lib/routing";
 import { usePrivateMode } from "./lib/routingPrivacy";
+
+// Écrans chargés à la demande : la carte (Leaflet), le bilan, les vues de données, les réglages et l'intro
+// ne pèsent pas sur le premier affichage de l'accueil et du planning.
+const MapPanel = lazy(() => import("./components/planning/MapPanel").then((m) => ({ default: m.MapPanel })));
+const GameDialogs = lazy(() => import("./components/GameDialogs").then((m) => ({ default: m.GameDialogs })));
+const Tour = lazy(() => import("./components/pitch/Tour").then((m) => ({ default: m.Tour })));
+const Report = lazy(() => import("./components/Report").then((m) => ({ default: m.Report })));
+const Cinema = lazy(() => import("./components/pitch/Cinema").then((m) => ({ default: m.Cinema })));
+const CrewSheet = lazy(() => import("./components/pitch/CrewSheet").then((m) => ({ default: m.CrewSheet })));
+const SyntheseView = lazy(() => import("./components/WorkViews").then((m) => ({ default: m.SyntheseView })));
+const ReglagesView = lazy(() => import("./components/WorkViews").then((m) => ({ default: m.ReglagesView })));
+const CompaniesView = lazy(() => import("./components/SecondaryViews").then((m) => ({ default: m.CompaniesView })));
+const CrewsView = lazy(() => import("./components/SecondaryViews").then((m) => ({ default: m.CrewsView })));
+const LomacoView = lazy(() => import("./components/SecondaryViews").then((m) => ({ default: m.LomacoView })));
+const PatientsView = lazy(() => import("./components/SecondaryViews").then((m) => ({ default: m.PatientsView })));
+const TomorrowView = lazy(() => import("./components/SecondaryViews").then((m) => ({ default: m.TomorrowView })));
+const VehiclesView = lazy(() => import("./components/SecondaryViews").then((m) => ({ default: m.VehiclesView })));
 
 export function App() {
   const legal = useLegalPage();
@@ -130,7 +132,9 @@ function AppScreen() {
       <div className="min-h-dvh bg-paper">
         <ModeBanner onChange={onChange} ecran="bilan" />
         <EnterpriseNotice />
-        <Report />
+        <Suspense fallback={null}>
+          <Report />
+        </Suspense>
       </div>
     );
   }
@@ -229,7 +233,7 @@ function Dashboard({ onChangeMode }: { onChangeMode: () => void }) {
           {showGuide ? (
             <ImportGuide onClose={() => setGuide(false)} />
           ) : (
-            <>
+            <Suspense fallback={null}>
               {view === "gantt" && <PlanningWorkspace />}
               {view === "carte" && (
                 <div className="h-full">
@@ -262,23 +266,31 @@ function Dashboard({ onChangeMode }: { onChangeMode: () => void }) {
               {view === "companies" && <CompaniesView />}
               {view === "lomaco" && <LomacoView />}
               {view === "feuille" && <CrewSheet />}
-            </>
+            </Suspense>
           )}
         </main>
         <BottomNav />
       </div>
       {phase === "playing" && <LiveCalls />}
-      <GameDialogs />
+      <Suspense fallback={null}>
+        <GameDialogs />
+      </Suspense>
       {cinema && (
-        <Cinema
-          onClose={() => {
-            setCinema(false);
-            dispatch({ type: "SET_VIEW", view: "gantt" });
-            if (localStorage.getItem("ambux.tour.v1") !== "1") setTour(true);
-          }}
-        />
+        <Suspense fallback={null}>
+          <Cinema
+            onClose={() => {
+              setCinema(false);
+              dispatch({ type: "SET_VIEW", view: "gantt" });
+              if (localStorage.getItem("ambux.tour.v1") !== "1") setTour(true);
+            }}
+          />
+        </Suspense>
       )}
-      {tour && !cinema && <Tour onDone={() => setTour(false)} />}
+      {tour && !cinema && (
+        <Suspense fallback={null}>
+          <Tour onDone={() => setTour(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
