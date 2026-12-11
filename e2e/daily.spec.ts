@@ -55,11 +55,11 @@ test("la carte charge des rues sans clé", async ({ page }, testInfo) => {
   });
   await openPlanning(page);
   await page.getByRole("button", { name: "Carte" }).click();
+  // La carte demande d'abord des tuiles larges (zoom 12), puis recadre sur les courses (zoom 14 et plus).
   await expect
-    .poll(() => tiles.filter((url) => url.includes("tile.openstreetmap.org")).length, { timeout: 20_000 })
-    .toBeGreaterThan(0);
+    .poll(() => tiles.some((url) => /openstreetmap\.org\/(?:1[4-9]|[2-9]\d)\//.test(url)), { timeout: 20_000 })
+    .toBeTruthy();
   expect(tiles.join("\n")).not.toMatch(/apikey|cartocdn|basemaps\.carto/i);
-  expect(tiles.some((url) => /openstreetmap\.org\/(?:1[4-9]|[2-9]\d)\//.test(url))).toBeTruthy();
   const tile = page.locator("img.leaflet-tile-loaded").first();
   await expect(tile).toBeVisible();
   const src = (await tile.getAttribute("src")) ?? "";
