@@ -83,8 +83,8 @@ La synthèse compare le planning affiché à un planning initial naïf (ordre de
 - **Données fictives dans le dépôt et la démo.** Noms, équipages, téléphones générés et adresses d'exemple. Le régulateur de démo s'appelle Noam Keller.
 - **Tout reste dans le navigateur.** Brouillons dans `localStorage`. Pas de compte Ambux, pas d'envoi du planning vers un serveur du projet.
 - **Routage.** Sans le mode privé, le géocodage passe par Photon (`photon.komoot.io`) et les itinéraires par OSRM (`router.project-osrm.org`, miroir `routing.openstreetmap.de`). Un avertissement est demandé une fois avant le premier envoi. Une clé OpenRouteService facultative peut être saisie dans ce navigateur (`ambux.ors`) : elle n'est utilisée que si le mode privé est éteint, l'avertissement accepté, et si OSRM ne répond pas. La clé `ambux.routing = estimate` force les kilomètres estimés, tout en laissant le géocodage possible.
-- **Avis.** Le formulaire d'avis n'envoie ni nom de patient, ni adresse, ni planning détaillé. Seuls partent la version, l'écran, le mode et des compteurs. L'adresse de destination n'est pas encore configurée (`a-completer@exemple.invalid`).
-- **Mentions légales.** Les pages Mentions légales et Confidentialité sont encore des brouillons, à compléter avant une bêta publique.
+- **Avis.** Le formulaire d'avis n'envoie ni nom de patient, ni adresse, ni planning détaillé. Seuls partent la version, l'écran, le mode et des compteurs. L'adresse de destination est l'adresse de contact commune `CONTACT_EMAIL` (`src/config/contact.ts`), encore un exemple réservé (`contact@ambux.example`) tant que la boîte dédiée n'existe pas.
+- **Mentions légales.** Les pages Mentions légales (avec les conditions d'utilisation) et Confidentialité sont rédigées pour une édition à titre non professionnel : l'éditeur reste anonyme (LCEN, art. 6 III-2) et le contact est `CONTACT_EMAIL`. Elles sont à relire avant une bêta publique.
 
 Clés locales, jamais envoyées vers un compte Ambux :
 
@@ -149,8 +149,8 @@ npm run build      # compilation de production
 
 Avant une vraie bêta publique, il reste à :
 
-- renseigner une vraie adresse pour le formulaire d'avis ;
-- compléter les mentions légales et la politique de confidentialité ;
+- créer l'adresse dédiée Ambux et la reporter dans `CONTACT_EMAIL` (`src/config/contact.ts`), qui alimente les pages légales et le formulaire d'avis ;
+- faire relire les mentions légales et la politique de confidentialité ;
 - ajouter un repli SPA (`_redirects`) pour que les liens directs ne renvoient pas une erreur 404 ;
 - faire pointer l'alias Netlify principal vers cette version (seul le [lien de démo ci-dessus](https://6af5b8c057807b754abb876a--ambux-demo.netlify.app/) est à jour).
 

@@ -11,7 +11,8 @@ import {
   resetImportConsentCache,
   revokeImportConsent,
 } from "../src/legal/consent.ts";
-import { BETA_NOTICE, LEGAL_DRAFT_TITLE, PRIVACY, PUBLISHER } from "../src/legal/copy.ts";
+import { BETA_NOTICE, MENTIONS, PRIVACY, PUBLISHER } from "../src/legal/copy.ts";
+import { CONTACT_EMAIL } from "../src/config/contact.ts";
 import { legalPageFromHash } from "../src/legal/nav.ts";
 
 const memory = new Map<string, string>();
@@ -99,16 +100,33 @@ describe("consentement d'import", () => {
 });
 
 describe("texte juridique", () => {
-  it("laisse le SIRET et l'adresse à compléter", () => {
-    assert.equal(PUBLISHER.find((row) => row.term === "SIRET")?.detail, "à compléter");
-    assert.equal(PUBLISHER.find((row) => row.term === "Adresse")?.detail, "à compléter");
-    assert.match(PUBLISHER.find((row) => row.term === "Éditeur")?.detail ?? "", /^Nicolas — à compléter/);
-    assert.equal(LEGAL_DRAFT_TITLE, "Brouillon à faire relire par un humain.");
+  it("présente un éditeur particulier anonyme, l'hébergeur et le contact commun", () => {
+    assert.match(PUBLISHER.find((row) => row.term === "Éditeur")?.detail ?? "", /particulier/);
+    assert.match(PUBLISHER.find((row) => row.term === "Éditeur")?.detail ?? "", /6 III-2/);
+    assert.match(PUBLISHER.find((row) => row.term === "Hébergeur")?.detail ?? "", /Netlify, Inc\./);
+    assert.equal(PUBLISHER.find((row) => row.term === "Contact")?.detail, CONTACT_EMAIL);
+    assert.equal(
+      PUBLISHER.some((row) => row.term === "SIRET" || row.term === "Adresse"),
+      false,
+    );
     assert.match(BETA_NOTICE, /Pas un dispositif médical, version bêta, sans garantie/);
-    const blob = JSON.stringify({ PUBLISHER, PRIVACY });
+    const blob = JSON.stringify({ PUBLISHER, MENTIONS, PRIVACY });
     assert.match(blob, /photon\.komoot\.io/);
     assert.match(blob, /stockage local/);
     assert.doesNotMatch(blob, /\d{9,}/);
+    assert.doesNotMatch(blob, /Nicolas|Chassy|gmail/i);
+    assert.doesNotMatch(blob, /brouillon à faire|texte juridique en brouillon|à compléter/i);
+    assert.ok(blob.includes(CONTACT_EMAIL));
+  });
+
+  it("décrit les droits, la CNIL et l'effacement dans la politique", () => {
+    const blob = JSON.stringify(PRIVACY);
+    assert.match(blob, /droit d'accès, de rectification, d'effacement/);
+    assert.match(blob, /https:\/\/www\.cnil\.fr/);
+    assert.match(blob, /Effacer toutes mes données de ce navigateur/);
+    assert.match(blob, /données de santé réelles/);
+    assert.match(blob, /tile\.openstreetmap\.org/);
+    assert.match(blob, /api\.openrouteservice\.org/);
   });
 
   it("ouvre les deux pages par le fragment", () => {

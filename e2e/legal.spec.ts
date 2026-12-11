@@ -21,11 +21,13 @@ test("les pages légales s'ouvrent depuis l'accueil et les réglages", async ({ 
 
   await page.getByRole("link", { name: "Mentions légales" }).click();
   await expect(page.getByRole("heading", { name: "Mentions légales", exact: true })).toBeVisible();
-  await expect(page.getByText("Brouillon à faire relire par un humain.")).toBeVisible();
-  await expect(page.getByText("SIRET", { exact: true })).toBeVisible();
-  await expect(page.getByText("à compléter", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "contact@ambux.example" }).first()).toBeVisible();
   const mentions = await page.locator("main").innerText();
-  expect(mentions).toContain("Aucun SIRET");
+  expect(mentions).toContain("Netlify, Inc.");
+  expect(mentions).toContain("6 III-2");
+  expect(mentions).toContain("Conditions d'utilisation");
+  expect(mentions).not.toMatch(/brouillon à faire|texte juridique en brouillon|à compléter/i);
+  expect(mentions).not.toMatch(/Nicolas|Chassy/i);
   expect(mentions).not.toMatch(/\b\d{14}\b/);
   expect(mentions).toContain(BETA);
   if (testInfo.project.name === "phone") {
@@ -40,7 +42,11 @@ test("les pages légales s'ouvrent depuis l'accueil et les réglages", async ({ 
   const privacy = await page.locator("main").innerText();
   expect(privacy).toContain("photon.komoot.io");
   expect(privacy).toContain("stockage local");
-  expect(privacy).toContain("Brouillon à faire relire par un humain.");
+  expect(privacy).toContain("cnil.fr");
+  expect(privacy).toContain("Effacer toutes mes données de ce navigateur");
+  expect(privacy).toContain("contact@ambux.example");
+  expect(privacy).not.toMatch(/brouillon à faire|texte juridique en brouillon|à compléter/i);
+  await expect(page.getByRole("link", { name: "https://www.cnil.fr" })).toHaveAttribute("href", "https://www.cnil.fr");
   await page.getByRole("button", { name: "Fermer" }).click();
   await expect(page.getByRole("heading", { name: /Demain est déjà posé/i })).toBeVisible();
 

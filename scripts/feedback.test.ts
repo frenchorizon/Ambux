@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { CONTACT_EMAIL } from "../src/config/contact.ts";
 import { describe, it } from "node:test";
 import {
   APP_VERSION,
@@ -171,7 +172,8 @@ describe("contexte technique de l'avis", () => {
   it("laisse le canal vide tant que Nicolas n'a pas renseigné d'URL", () => {
     assert.equal(FEEDBACK_URL, "");
     assert.equal(FEEDBACK_EMAIL, FEEDBACK_EMAIL_PLACEHOLDER);
-    assert.equal(FEEDBACK_EMAIL.endsWith("@exemple.invalid"), true);
+    assert.equal(FEEDBACK_EMAIL, CONTACT_EMAIL);
+    assert.equal(FEEDBACK_EMAIL, "contact@ambux.example");
     assert.equal(resolvedFeedbackUrl({ url: "", email: "" }), "");
     assert.equal(resolvedFeedbackUrl({ url: "http://formspree.io/f/x", email: "" }), "");
     assert.equal(resolvedFeedbackUrl({ url: "javascript:alert(1)", email: "" }), "");

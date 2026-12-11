@@ -39,7 +39,7 @@ test("le formulaire s'ouvre et le contexte technique n'a pas de champ patient", 
   await dialog.getByRole("radio", { name: "4" }).check();
   await dialog.getByLabel("Texte").fill("Le geste est clair.");
   const submit = dialog.getByRole("button", { name: "Ouvrir le courriel" });
-  await expect(submit).toHaveAttribute("data-feedback-mailto", /mailto:a-completer@exemple\.invalid\?/);
+  await expect(submit).toHaveAttribute("data-feedback-mailto", /mailto:contact@ambux\.example\?/);
   const mailto = (await submit.getAttribute("data-feedback-mailto")) ?? "";
   const body = decodeURIComponent(mailto.slice(mailto.indexOf("body=") + 5));
   expect(body).toContain("Aucune donnée métier n'est jointe");

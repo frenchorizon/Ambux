@@ -3,8 +3,7 @@ import { grantImportConsent, importRequiresConsent, revokeImportConsent, useImpo
 import {
   BETA_NOTICE,
   CONSENT_CHECKBOX,
-  LEGAL_DRAFT_BODY,
-  LEGAL_DRAFT_TITLE,
+  LEGAL_UPDATED,
   MENTIONS,
   PRIVACY,
   PUBLISHER,
@@ -82,13 +81,10 @@ export function LegalDocument({ id }: { id: LegalPageId }) {
         </div>
       </header>
       <main className="mx-auto max-w-2xl px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <p role="note" className="rounded-2xl border border-line bg-card px-3 py-3 text-sm leading-relaxed">
-          <strong className="block font-semibold">{LEGAL_DRAFT_TITLE}</strong>
-          <span className="mt-1 block">{LEGAL_DRAFT_BODY}</span>
-        </p>
-        <h1 ref={heading} tabIndex={-1} className="mt-5 font-display text-3xl font-light text-navy outline-none">
+        <h1 ref={heading} tabIndex={-1} className="font-display text-3xl font-light text-navy outline-none">
           {title}
         </h1>
+        <p className="mt-2 text-sm text-muted">{LEGAL_UPDATED}</p>
         {id === "mentions" && <Publisher />}
         {sections.map((section) => (
           <Section key={section.title} section={section} />
@@ -119,7 +115,9 @@ function Publisher() {
         {PUBLISHER.map((row) => (
           <div key={row.term}>
             <dt className="text-[13px] font-semibold text-muted">{row.term}</dt>
-            <dd className="text-sm">{row.detail}</dd>
+            <dd className="text-sm break-words">
+              <LinkedText text={row.detail} />
+            </dd>
           </div>
         ))}
       </dl>
@@ -133,10 +131,36 @@ function Section({ section }: { section: LegalSection }) {
       <h2 className="text-base font-semibold">{section.title}</h2>
       {section.paragraphs.map((paragraph) => (
         <p key={paragraph} className="mt-2 text-sm leading-relaxed">
-          {paragraph}
+          <LinkedText text={paragraph} />
         </p>
       ))}
     </section>
+  );
+}
+
+const LINKABLE = /(https:\/\/[^\s,()]+[a-z/]|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
+
+/** Rend cliquables les adresses web (https) et l'adresse de contact dans un paragraphe. */
+function LinkedText({ text }: { text: string }) {
+  const parts = text.split(LINKABLE);
+  return (
+    <>
+      {parts.map((part, index) => {
+        if (index % 2 === 0) return part;
+        if (part.startsWith("https://")) {
+          return (
+            <a key={index} className="font-semibold text-brand underline" href={part} target="_blank" rel="noreferrer">
+              {part}
+            </a>
+          );
+        }
+        return (
+          <a key={index} className="font-semibold text-brand underline" href={`mailto:${part}`}>
+            {part}
+          </a>
+        );
+      })}
+    </>
   );
 }
 
@@ -147,9 +171,7 @@ export function ImportConsentSettings() {
       <h2 id="informations-titre" className="text-sm font-semibold">
         Informations
       </h2>
-      <p className="mt-1 text-sm leading-relaxed text-muted">
-        Texte juridique en brouillon, à faire relire. Les données restent dans ce navigateur.
-      </p>
+      <p className="mt-1 text-sm leading-relaxed text-muted">Les données restent dans ce navigateur.</p>
       <div className="mt-1 flex flex-col items-start">
         <a className="inline-flex min-h-11 items-center text-sm font-semibold text-brand" href="#mentions-legales">
           Mentions légales
@@ -206,7 +228,6 @@ export function ImportConsentPanel() {
         navigateur. Les adresses peuvent être envoyées au géocodage ou au routage si ces services sont utilisés. Le mode
         « Pas d'envoi d'adresse » coupe cet envoi.
       </p>
-      <p className="text-xs leading-relaxed text-muted">{LEGAL_DRAFT_TITLE}</p>
       <p className="text-sm">
         <a className="font-semibold text-brand" href="#confidentialite">
           Lire la politique de confidentialité
