@@ -1,4 +1,5 @@
 import type { Phase, ViewId } from "../game/types";
+import { CONTACT_EMAIL, isExampleEmail } from "../config/contact";
 
 /**
  * Canal d'avis — à renseigner par Nicolas.
@@ -13,17 +14,17 @@ import type { Phase, ViewId } from "../game/types";
  *    Laisser vide pour le repli mailto. Seul un https est accepté.
  *
  * 2. Courriel de repli :
- *    - constante FEEDBACK_EMAIL
+ *    - constante FEEDBACK_EMAIL, qui reprend CONTACT_EMAIL (src/config/contact.ts)
  *    - ou variable de build VITE_FEEDBACK_EMAIL
- *    La valeur livrée est un placeholder (TLD .invalid, RFC 2606). Elle ne désigne pas une boîte.
- *    Nicolas la remplace par l'adresse qui doit recevoir les avis.
+ *    L'adresse livrée est un exemple réservé (domaine .example, RFC 2606). Elle ne désigne pas une boîte.
+ *    Pour la changer, modifier CONTACT_EMAIL dans src/config/contact.ts.
  */
 export const FEEDBACK_URL = "";
 
-export const FEEDBACK_EMAIL_PLACEHOLDER = "a-completer@exemple.invalid";
+export const FEEDBACK_EMAIL_PLACEHOLDER = CONTACT_EMAIL;
 
-/** Remplacer par l'adresse réelle. Ne pas inventer une adresse personnelle. */
-export const FEEDBACK_EMAIL = FEEDBACK_EMAIL_PLACEHOLDER;
+/** Adresse de contact commune. Pour la changer, modifier CONTACT_EMAIL dans src/config/contact.ts. */
+export const FEEDBACK_EMAIL = CONTACT_EMAIL;
 
 export const APP_VERSION = "0.9.0-beta.1";
 
@@ -192,7 +193,7 @@ export function feedbackChannel(env: FeedbackEnv = readBuildEnv()): FeedbackChan
     return { kind: "form", url };
   }
   const email = resolvedFeedbackEmail(env);
-  return { kind: "mailto", email, placeholder: email.endsWith("@exemple.invalid") };
+  return { kind: "mailto", email, placeholder: isExampleEmail(email) };
 }
 
 export function resolvedFeedbackUrl(env: FeedbackEnv = readBuildEnv()): string {
