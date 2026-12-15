@@ -21,7 +21,7 @@ test("les pages légales s'ouvrent depuis l'accueil et les réglages", async ({ 
 
   await page.getByRole("link", { name: "Mentions légales" }).click();
   await expect(page.getByRole("heading", { name: "Mentions légales", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "contact@ambux.example" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "ambux.contact@gmail.com" }).first()).toBeVisible();
   const mentions = await page.locator("main").innerText();
   expect(mentions).toContain("Netlify, Inc.");
   expect(mentions).toContain("6 III-2");
@@ -44,7 +44,7 @@ test("les pages légales s'ouvrent depuis l'accueil et les réglages", async ({ 
   expect(privacy).toContain("stockage local");
   expect(privacy).toContain("cnil.fr");
   expect(privacy).toContain("Effacer toutes mes données de ce navigateur");
-  expect(privacy).toContain("contact@ambux.example");
+  expect(privacy).toContain("ambux.contact@gmail.com");
   expect(privacy).not.toMatch(/brouillon à faire|texte juridique en brouillon|à compléter/i);
   await expect(page.getByRole("link", { name: "https://www.cnil.fr" })).toHaveAttribute("href", "https://www.cnil.fr");
   await page.getByRole("button", { name: "Fermer" }).click();

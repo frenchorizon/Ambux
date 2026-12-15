@@ -114,7 +114,7 @@ describe("texte juridique", () => {
     assert.match(blob, /photon\.komoot\.io/);
     assert.match(blob, /stockage local/);
     assert.doesNotMatch(blob, /\d{9,}/);
-    assert.doesNotMatch(blob, /Nicolas|Chassy|gmail/i);
+    assert.doesNotMatch(blob, /Nicolas|Chassy|chssy/i);
     assert.doesNotMatch(blob, /brouillon à faire|texte juridique en brouillon|à compléter/i);
     assert.ok(blob.includes(CONTACT_EMAIL));
   });
