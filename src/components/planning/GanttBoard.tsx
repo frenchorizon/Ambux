@@ -226,7 +226,7 @@ const CrewRow = memo(function CrewRow({
   return (
     <div className={cn("da-gantt-row flex", rowOff && "gantt-row-off")} data-constraint={motif || undefined}>
       <div
-        className="da-gantt-crew sticky left-0 z-20 flex items-center gap-2 px-2"
+        className="da-gantt-crew sticky left-0 z-[28] flex items-center gap-2 px-2"
         style={{ width: label, height: rowH }}
         title={`${crew.driver}${crew.mate ? ` · ${crew.mate}` : ""} · ${formatMin(crew.shiftStart)}–${formatMin(crew.shiftEnd)}${motif ? ` · ${motif}` : ""}`}
       >

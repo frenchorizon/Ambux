@@ -1988,16 +1988,24 @@ html:not(.dark) .da-gantt-veil {
   background: transparent;
 }
 
-.da-gantt-head,
-.da-gantt-crew,
-.da-gantt-crewhead {
+.da-gantt-head {
   background: rgba(7, 8, 10, 0.55);
 }
 
-html:not(.dark) .da-gantt-head,
+html:not(.dark) .da-gantt-head {
+  background: rgba(238, 243, 248, 0.82);
+}
+
+/* Colonne des équipages collée à gauche : fond opaque, sinon les courses qui
+   défilent dessous transparaissent et se mélangent aux noms (surtout sur téléphone). */
+.da-gantt-crew,
+.da-gantt-crewhead {
+  background: #10151c;
+}
+
 html:not(.dark) .da-gantt-crew,
 html:not(.dark) .da-gantt-crewhead {
-  background: rgba(238, 243, 248, 0.82);
+  background: #ecf1f7;
 }
 
 .da-hour,
