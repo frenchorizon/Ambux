@@ -8,6 +8,7 @@ import {
 import { CallDock } from "./components/CallDock";
 import { PlanningWorkspace } from "./components/planning/PlanningWorkspace";
 import { UnassignedPanel } from "./components/planning/UnassignedPanel";
+import { PhotoBackdrop } from "./components/PhotoBackdrop";
 import { Landing } from "./components/pitch/Landing";
 import { BottomNav, Sidebar } from "./components/Sidebar";
 import { Toaster } from "./components/Toaster";
@@ -64,14 +65,14 @@ function AppScreen() {
 
   if (picking === "wizard") {
     return (
-      <>
+      <Stage>
         <ModeBanner onChange={onChange} ecran="assistant-entreprise" />
         <CompanyWizard
           initial={profile?.mode === "entreprise" ? profile : null}
           onBack={() => setPicking("choice")}
           onEnter={(next, view, modal) => enterCompany(next, view, modal, dispatch, () => setPicking(null))}
         />
-      </>
+      </Stage>
     );
   }
 
@@ -97,7 +98,7 @@ function AppScreen() {
 
   if (picking === "choice") {
     return (
-      <>
+      <Stage>
         <ModeBanner onChange={onChange} ecran="choix-mode" />
         <EnterpriseNotice />
         <ModeChoice
@@ -106,17 +107,17 @@ function AppScreen() {
           onDemo={chooseDemo}
           onCompany={() => setPicking("wizard")}
         />
-      </>
+      </Stage>
     );
   }
 
   if (profile.mode === "entreprise" && phase === "briefing") {
     return (
-      <>
+      <Stage>
         <ModeBanner onChange={onChange} ecran="ouverture" />
         <EnterpriseNotice />
         <p className="px-4 py-6 text-sm text-muted">Ouverture de {profile.companyName}…</p>
-      </>
+      </Stage>
     );
   }
 
@@ -129,13 +130,13 @@ function AppScreen() {
   }
   if (phase === "report") {
     return (
-      <div className="min-h-dvh bg-paper">
+      <Stage>
         <ModeBanner onChange={onChange} ecran="bilan" />
         <EnterpriseNotice />
         <Suspense fallback={null}>
           <Report />
         </Suspense>
-      </div>
+      </Stage>
     );
   }
   return <Dashboard onChangeMode={onChange} />;
@@ -156,11 +157,20 @@ function enterCompany(
   done();
 }
 
+function Stage({ children }: { children: ReactNode }) {
+  return (
+    <div className="app-stage min-h-dvh text-ink">
+      <PhotoBackdrop />
+      <div className="app-stage-body">{children}</div>
+    </div>
+  );
+}
+
 function DataScreen({ children }: { children: ReactNode }) {
   const { dispatch } = useData();
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="border-b border-line bg-card px-3">
+      <div className="border-b border-line px-3">
         <button
           type="button"
           className="inline-flex h-11 items-center text-sm font-semibold text-brand"
@@ -216,6 +226,7 @@ function Dashboard({ onChangeMode }: { onChangeMode: () => void }) {
 
   return (
     <div className="app-frame text-ink">
+      <PhotoBackdrop />
       <Sidebar />
       <div className="app-column">
         {phase === "review" && (

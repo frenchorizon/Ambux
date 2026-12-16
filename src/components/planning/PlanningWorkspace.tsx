@@ -964,13 +964,13 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
   }, []);
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-navy/40 sm:items-center"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-night-0/40 sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <button type="button" className="absolute inset-0" aria-label="Fermer" onClick={onClose} />
-      <div className="relative max-h-[85vh] w-full max-w-lg overflow-auto rounded-t-3xl border border-line bg-card p-4 shadow-2xl sm:rounded-3xl">
+      <div className="glass-opaque relative max-h-[85vh] w-full max-w-lg overflow-auto rounded-t-3xl p-4 sm:rounded-3xl">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">{title}</h2>
           <button type="button" className="h-11 rounded-xl px-3 text-sm font-semibold text-muted" onClick={onClose}>
