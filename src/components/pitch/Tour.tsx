@@ -84,7 +84,7 @@ export function Tour({ onDone }: { onDone: () => void }) {
     <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-labelledby="tour-title">
       <button
         type="button"
-        className="absolute inset-0 bg-navy/50"
+        className="absolute inset-0 bg-night-0/40"
         aria-label="Passer la visite"
         onClick={() => finish(false)}
       />

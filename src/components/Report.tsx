@@ -46,7 +46,7 @@ export function Report() {
     .slice(0, 5);
 
   return (
-    <div className="min-h-dvh bg-paper px-4 py-8">
+    <div className="min-h-dvh px-4 py-8">
       <div className="mx-auto max-w-5xl">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand">Bilan de régulation</p>
         <div className="mt-2 flex flex-wrap items-end justify-between gap-4">

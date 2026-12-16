@@ -452,7 +452,7 @@ body {
   --glass-blur: 22px;
   --glass-fallback: rgba(15, 42, 58, 0.92);
   /* Verre opaque : dialogues et toasts au-dessus du Gantt ou de la carte, sans flou. */
-  --glass-opaque: rgba(15, 42, 58, 0.96);
+  --glass-opaque: rgba(15, 42, 58, 0.84);
   --radius-panel: 22px;
   --radius-card: 28px;
   --radius-method: 22px;
@@ -492,11 +492,11 @@ body {
 /* Mode clair : le verre redevient une carte opaque lisible. */
 html:not(.dark) {
   color-scheme: light;
-  --glass-bg: rgba(255, 255, 255, 0.92);
-  --glass-bg-strong: #ffffff;
+  --glass-bg: rgba(255, 255, 255, 0.84);
+  --glass-bg-strong: rgba(255, 255, 255, 0.94);
   --glass-border: #d5e2ee;
   --glass-fallback: #ffffff;
-  --glass-opaque: #ffffff;
+  --glass-opaque: rgba(255, 255, 255, 0.9);
   --glow-teal: 0 8px 22px rgba(46, 196, 182, 0.28);
   --btn-bg: #0a0b0d;
   --btn-ink: #ffffff;
@@ -529,10 +529,10 @@ html.dark {
   --color-alert-soft: rgba(255, 122, 107, 0.16);
   --btn-bg: #ffffff;
   --btn-ink: #0a0b0d;
-  --glass-bg: rgba(12, 14, 18, 0.62);
+  --glass-bg: rgba(12, 14, 18, 0.5);
   --glass-border: rgba(255, 255, 255, 0.22);
   --glass-fallback: rgba(10, 11, 13, 0.94);
-  --glass-opaque: rgba(10, 11, 13, 0.96);
+  --glass-opaque: rgba(12, 14, 18, 0.8);
   background-color: #07080a;
   background-image: none;
 }
@@ -577,8 +577,9 @@ html.dark textarea::placeholder {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-panel);
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
 }
 
 @media (max-width: 1023px) {
@@ -634,11 +635,16 @@ html.dark textarea::placeholder {
   .glass-opaque {
     background: var(--glass-opaque);
     border: 1px solid var(--glass-border);
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+    box-shadow:
+      0 16px 48px rgba(0, 0, 0, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(160%);
   }
 
   @supports not (backdrop-filter: blur(1px)) {
-    .glass-surface {
+    .glass-surface,
+    .glass-opaque {
       background: var(--glass-fallback);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
@@ -646,7 +652,8 @@ html.dark textarea::placeholder {
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .glass-surface {
+    .glass-surface,
+    .glass-opaque {
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
       background: var(--glass-fallback);
@@ -681,7 +688,8 @@ html.dark textarea::placeholder {
 }
 
 @supports not (backdrop-filter: blur(1px)) {
-  .glass {
+  .glass,
+  .glass-opaque {
     background: var(--glass-fallback);
   }
 }
@@ -715,12 +723,14 @@ html.dark .shell {
 
 @media (prefers-reduced-motion: reduce) {
   .glass,
+  .glass-opaque,
   .shell {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 
-  html.dark .glass {
+  html.dark .glass,
+  html.dark .glass-opaque {
     background: var(--glass-fallback);
   }
 
@@ -731,10 +741,104 @@ html.dark .shell {
 
 /* Coque : flou seulement sur ces surfaces fixes, jamais sur le Gantt ni la carte. */
 .app-frame {
+  position: relative;
+  isolation: isolate;
   display: flex;
   height: 100dvh;
   overflow: hidden;
   background: transparent;
+}
+
+/* Bilan, assistant, choix de mode : même photo que la coque, la page peut grandir. */
+.app-stage {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background: transparent;
+}
+
+.app-stage-body {
+  position: relative;
+  z-index: 1;
+}
+
+/* La photo de la coque passe sous le contenu. Sur la timeline, la scène a déjà la sienne. */
+.app-frame > .da-app-photo,
+.app-frame > .da-app-veil,
+.app-stage > .da-app-photo,
+.app-stage > .da-app-veil {
+  z-index: -1;
+}
+
+.app-frame:has(.da-gantt-scene) > .da-app-photo,
+.app-frame:has(.da-gantt-scene) > .da-app-veil {
+  display: none;
+}
+
+/* Voile un peu plus couvrant que la timeline : le texte long reste lisible, la nuit reste visible. */
+.app-frame > .da-app-veil,
+.app-stage > .da-app-veil {
+  background: linear-gradient(180deg, rgba(7, 8, 10, 0.5), rgba(7, 8, 10, 0.68));
+}
+
+html:not(.dark) .da-app-photo.da-gantt-photo {
+  opacity: 0.28;
+}
+
+html:not(.dark) .app-frame > .da-app-veil,
+html:not(.dark) .app-stage > .da-app-veil {
+  background: linear-gradient(180deg, rgba(238, 243, 248, 0.66), rgba(238, 243, 248, 0.8));
+}
+
+/* Dans l'application, un aplat papier ou carte ne repeint plus le fond plat.
+   La photo floue reste le décor. La timeline garde ses propres aplats. */
+.app-frame .bg-card,
+.app-stage .bg-card,
+[role="dialog"] .bg-card,
+[role="dialog"].bg-card {
+  background-color: var(--glass-bg);
+}
+
+.app-frame .bg-paper:not(.bg-alert-soft):not(.sticky),
+.app-stage .bg-paper:not(.bg-alert-soft):not(.sticky),
+[role="dialog"] .bg-paper:not(.bg-alert-soft):not(.sticky) {
+  background-color: color-mix(in srgb, var(--glass-bg) 86%, transparent);
+}
+
+.app-frame .border-line,
+.app-stage .border-line,
+[role="dialog"] .border-line {
+  border-color: var(--glass-border);
+}
+
+.da-gantt-scene .bg-card {
+  background-color: var(--color-card);
+}
+
+.da-gantt-scene .bg-paper {
+  background-color: var(--color-paper);
+}
+
+.da-gantt-scene .border-line {
+  border-color: var(--color-line);
+}
+
+.app-stage .mode-banner,
+.app-frame .mode-banner,
+.app-stage .mode-choice,
+.app-frame .mode-choice {
+  background: var(--glass-bg);
+  border-color: var(--glass-border);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+}
+
+@media print {
+  .da-app-photo,
+  .da-app-veil {
+    display: none;
+  }
 }
 
 .app-column {
