@@ -824,14 +824,42 @@ html:not(.dark) .app-stage > .da-app-veil {
   border-color: var(--color-line);
 }
 
-.app-stage .mode-banner,
-.app-frame .mode-banner,
+.app-stage .mode-banner:not(.mode-banner-inline),
+.app-frame .mode-banner:not(.mode-banner-inline),
 .app-stage .mode-choice,
 .app-frame .mode-choice {
   background: var(--glass-bg);
   border-color: var(--glass-border);
   -webkit-backdrop-filter: blur(var(--glass-blur));
   backdrop-filter: blur(var(--glass-blur));
+}
+
+/* Le bandeau sombre (html.dark .mode-banner) est plus spécifique que le verre ci-dessus.
+   Sur la photo, il dessinait un rectangle noir derrière la pilule « Exemple ». */
+html.dark .app-stage .mode-banner:not(.mode-banner-inline),
+html.dark .app-frame .mode-banner:not(.mode-banner-inline) {
+  background: var(--glass-bg);
+  border-color: var(--glass-border);
+}
+
+html .app-frame .mode-banner-inline,
+html .app-stage .mode-banner-inline {
+  background: transparent;
+  border-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.mode-banner-inline > .da-exemple-pill {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+html:not(.dark) .mode-banner-inline > .da-exemple-pill {
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--color-ink);
+  border-color: rgba(18, 40, 60, 0.16);
 }
 
 @media print {
@@ -1486,6 +1514,12 @@ html.dark .routing-banner.is-private {
 
 html.dark .mode-banner {
   background: rgba(10, 11, 13, 0.92);
+}
+
+html.dark .app-frame .mode-banner-inline,
+html.dark .app-stage .mode-banner-inline {
+  background: transparent;
+  border-color: transparent;
 }
 
 /* Landing : carte photo, tokens de la fiche DA Tekiyo. */
